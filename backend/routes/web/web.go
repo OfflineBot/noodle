@@ -32,7 +32,7 @@ func Register(r fiber.Router, h *Handler) {
 	r.Get("/search", h.search)
 
 	r.Get("/settings", h.settings)
-	r.Post("/settings/interval", h.setInterval)
+	r.Post("/settings/sync", h.saveSyncSettings)
 	r.Post("/settings/moodle", h.saveMoodle)
 	r.Post("/settings/moodle/disconnect", h.disconnectMoodle)
 
@@ -40,7 +40,9 @@ func Register(r fiber.Router, h *Handler) {
 	r.Post("/sync", h.runSync)
 	r.Post("/preview", h.preview)
 
+	r.Post("/modules", h.createModule)
 	r.Get("/modules/:id", h.module)
+	r.Post("/modules/:id/delete", h.deleteModule)
 	r.Post("/modules/:id/description", h.saveDescription)
 	r.Post("/modules/:id/markdown", h.createMarkdown)
 	r.Post("/modules/:id/upload", h.upload)
@@ -49,6 +51,7 @@ func Register(r fiber.Router, h *Handler) {
 	r.Get("/files/:id/text", h.fileText)
 	r.Get("/files/:id/edit", h.editFile)
 	r.Post("/files/:id", h.saveFile)
+	r.Post("/files/:id/archive", h.archiveFile)
 	r.Post("/files/:id/delete", h.deleteFile)
 }
 

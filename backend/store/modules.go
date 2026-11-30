@@ -11,6 +11,7 @@ var ErrNotFound = errors.New("not found")
 type Module struct {
 	ID            int    `json:"id"`
 	CourseID      int    `json:"course_id"`
+	Source        string `json:"source"`
 	Name          string `json:"name"`
 	Shortname     string `json:"shortname"`
 	Semester      string `json:"semester"`
@@ -20,13 +21,13 @@ type Module struct {
 	PreparedCount int    `json:"prepared_count"`
 }
 
-const moduleColumns = `m.id, m.course_id, m.name, m.shortname, m.semester, m.description_md, m.updated_at,
-	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area = 'original'),
-	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area != 'original')`
+const moduleColumns = `m.id, m.course_id, m.source, m.name, m.shortname, m.semester, m.description_md, m.updated_at,
+	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area = 'original' AND f.archived = 0),
+	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area != 'original' AND f.archived = 0)`
 
 func scanModule(row interface{ Scan(...any) error }) (Module, error) {
 	var m Module
-	err := row.Scan(&m.ID, &m.CourseID, &m.Name, &m.Shortname, &m.Semester,
+	err := row.Scan(&m.ID, &m.CourseID, &m.Source, &m.Name, &m.Shortname, &m.Semester,
 		&m.DescriptionMD, &m.UpdatedAt, &m.FileCount, &m.PreparedCount)
 	return m, err
 }
@@ -82,6 +83,34 @@ func UpsertModule(db *sql.DB, courseID int, name, shortname, semester string) (i
 	return id, nil
 }
 
+// CreateManualModule adds a module for a subject without a Moodle course.
+func CreateManualModule(db *sql.DB, name, shortname, semester string) (int, error) {
+	// The placeholder id is one below the lowest in use, and never positive.
+	res, err := db.Exec(`INSERT INTO modules (course_id, source, name, shortname, semester)
+		VALUES (
+			(SELECT min(COALESCE((SELECT MIN(course_id) FROM modules), 0), 0) - 1),
+			'manual', ?, ?, ?)`,
+		name, shortname, semester)
+	if err != nil {
+		return 0, fmt.Errorf("create manual module %q: %w", name, err)
+	}
+	id, err := res.LastInsertId()
+	return int(id), err
+}
+
+// DeleteModule removes a module with everything below it; callers must make sure
+// it is a manual one, because a Moodle module comes back with the next sync.
+func DeleteModule(db *sql.DB, id int) error {
+	res, err := db.Exec(`DELETE FROM modules WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete module %d: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func UpdateModuleDescription(db *sql.DB, id int, markdown string) error {
 	res, err := db.Exec(`UPDATE modules SET description_md = ?, updated_at = datetime('now') WHERE id = ?`, markdown, id)
 	if err != nil {
@@ -93,10 +122,12 @@ func UpdateModuleDescription(db *sql.DB, id int, markdown string) error {
 	return nil
 }
 
-// AreaCounts reports how many files each area of a module holds.
+// AreaCounts reports how many files each area of a module holds, archived ones
+// left out.
 func AreaCounts(db *sql.DB, moduleID int) (map[string]int, error) {
 	counts := map[string]int{}
-	rows, err := db.Query(`SELECT area, count(*) FROM files WHERE module_id = ? GROUP BY area`, moduleID)
+	rows, err := db.Query(`SELECT area, count(*) FROM files
+		WHERE module_id = ? AND archived = 0 GROUP BY area`, moduleID)
 	if err != nil {
 		return nil, fmt.Errorf("area counts: %w", err)
 	}

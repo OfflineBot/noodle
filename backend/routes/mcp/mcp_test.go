@@ -4,11 +4,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
+	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
@@ -29,10 +33,16 @@ func testHandler(t *testing.T) http.Handler {
 		t.Fatal(err)
 	}
 
+	contentService := content.New(db, files)
+	syncService := syncsvc.New(db, moodle.NewMock(), files)
+	contentService.SetFetcher(syncService.FetchFile)
+
 	return Handler(Deps{
-		DB:      db,
-		Content: content.New(db, files),
-		Version: "test",
+		DB:              db,
+		Content:         contentService,
+		Sync:            syncService,
+		Version:         "test",
+		DefaultInterval: 30 * time.Minute,
 		Authorize: func(token string) Role {
 			switch token {
 			case "write":
@@ -103,7 +113,8 @@ func TestReadTokenHasNoWriteTools(t *testing.T) {
 	if !readTools["list_modules"] || !readTools["search"] {
 		t.Fatalf("reading tools missing: %v", readTools)
 	}
-	for _, name := range []string{"write_markdown_file", "delete_file", "update_module_description"} {
+	for _, name := range []string{"write_markdown_file", "upload_file", "update_file",
+		"delete_file", "update_module_description", "create_module", "delete_module", "set_settings"} {
 		if readTools[name] {
 			t.Fatalf("read token must not see %q", name)
 		}
@@ -111,10 +122,14 @@ func TestReadTokenHasNoWriteTools(t *testing.T) {
 
 	_, response = post(t, handler, "write", listTools)
 	writeTools := toolNames(t, response)
-	for _, name := range []string{"write_markdown_file", "delete_file", "update_module_description"} {
+	for _, name := range []string{"write_markdown_file", "upload_file", "update_file",
+		"delete_file", "update_module_description", "create_module", "delete_module", "set_settings"} {
 		if !writeTools[name] {
 			t.Fatalf("write token is missing %q", name)
 		}
+	}
+	if !readTools["get_settings"] || !writeTools["get_settings"] {
+		t.Fatal("get_settings must be readable with both tokens")
 	}
 }
 
@@ -159,5 +174,81 @@ func TestOriginalAreaIsRejected(t *testing.T) {
 	result := response["result"].(map[string]any)
 	if result["isError"] != true {
 		t.Fatalf("writing the original area must fail: %v", result)
+	}
+}
+
+func TestModuleUploadAndArchiveThroughMCP(t *testing.T) {
+	handler := testHandler(t)
+
+	// A subject without a Moodle course.
+	_, response := post(t, handler, "write", `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":
+		{"name":"create_module","arguments":{"name":"Mathematik 2","shortname":"M2","semester":"SoSe 2027"}}}`)
+	result := response["result"].(map[string]any)
+	if result["isError"] == true {
+		t.Fatalf("create_module failed: %v", result)
+	}
+	moduleID := int(result["structuredContent"].(map[string]any)["module_id"].(float64))
+
+	// Upload a file that is not markdown.
+	body := `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"upload_file","arguments":
+		{"module_id":` + strconv.Itoa(moduleID) + `,"area":"own","kind":"old_exam",
+		"filename":"klausur.txt","mime":"text/plain","content_base64":"QXVmZ2FiZSAxOiBHcmVuendlcnQ="}}}`
+	_, response = post(t, handler, "write", body)
+	result = response["result"].(map[string]any)
+	if result["isError"] == true {
+		t.Fatalf("upload_file failed: %v", result)
+	}
+	fileID := int(result["structuredContent"].(map[string]any)["file_id"].(float64))
+
+	// Its text is extracted, so it can be searched and read.
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":
+		{"name":"search","arguments":{"query":"Grenzwert"}}}`)
+	hits := response["result"].(map[string]any)["structuredContent"].(map[string]any)["hits"]
+	if hits == nil {
+		t.Fatal("the uploaded file must be searchable")
+	}
+
+	// Archiving takes it out of the listings and the search.
+	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":
+		{"name":"update_file","arguments":{"file_id":`+strconv.Itoa(fileID)+`,"archived":true,
+		"archived_reason":"not relevant"}}}`)
+	if response["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("update_file failed: %v", response["result"])
+	}
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":
+		{"name":"search","arguments":{"query":"Grenzwert"}}}`)
+	if h := response["result"].(map[string]any)["structuredContent"].(map[string]any)["hits"]; h != nil {
+		t.Fatalf("an archived file must not be searchable: %v", h)
+	}
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":
+		{"name":"list_files","arguments":{"module_id":`+strconv.Itoa(moduleID)+`,"archived":true}}}`)
+	files := response["result"].(map[string]any)["structuredContent"].(map[string]any)["files"].([]any)
+	if len(files) != 1 || files[0].(map[string]any)["archived_reason"] != "not relevant" {
+		t.Fatalf("archived listing = %v", files)
+	}
+
+	// Settings are readable and writable through MCP.
+	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":11,"method":"tools/call","params":
+		{"name":"set_settings","arguments":{"max_file_mb":25,"sync_interval_minutes":45}}}`)
+	if response["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("set_settings failed: %v", response["result"])
+	}
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":12,"method":"tools/call","params":
+		{"name":"get_settings","arguments":{}}}`)
+	settings := response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if settings["max_file_mb"] != float64(25) || settings["sync_interval_minutes"] != float64(45) {
+		t.Fatalf("settings = %v", settings)
+	}
+
+	// The manual module can go again, a Moodle module cannot.
+	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":13,"method":"tools/call","params":
+		{"name":"delete_module","arguments":{"module_id":1}}}`)
+	if response["result"].(map[string]any)["isError"] != true {
+		t.Fatal("a Moodle module must not be deletable")
+	}
+	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":14,"method":"tools/call","params":
+		{"name":"delete_module","arguments":{"module_id":`+strconv.Itoa(moduleID)+`}}}`)
+	if response["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("delete_module failed: %v", response["result"])
 	}
 }

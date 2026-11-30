@@ -22,8 +22,14 @@ func TestTemplatesRender(t *testing.T) {
 	}
 
 	run := store.SyncRun{ID: 1, Trigger: "manual", Status: "ok", StartedAt: "2026-11-30 10:00:00"}
-	module := store.Module{ID: 1, Name: "Datenbanken", Shortname: "DB", Semester: "WiSe 2026/2027",
-		DescriptionMD: "# Exam\n90 min", FileCount: 2, PreparedCount: 1}
+	module := store.Module{ID: 1, CourseID: 42, Source: "moodle", Name: "Datenbanken",
+		Shortname: "DB", Semester: "WiSe 2026/2027", DescriptionMD: "# Exam\n90 min",
+		FileCount: 2, PreparedCount: 1}
+	manual := module
+	manual.Source = "manual"
+	archived := store.File{ID: 8, ModuleID: 1, Area: "original", Filename: "vorlesung.mp4",
+		DocType: "other", Size: 900 << 20, Version: 1, Archived: true,
+		ArchivedReason: "larger than 50 MB"}
 	file := store.File{ID: 7, ModuleID: 1, Area: "ai", Kind: "summary", Filename: "overview.md",
 		Title: "Overview", DocType: "markdown", Size: 2048, Version: 2, IsAI: true,
 		GeneratedBy: "agent", HasText: true}
@@ -56,6 +62,7 @@ func TestTemplatesRender(t *testing.T) {
 		{name: "settings", layout: true, data: merge(shell(idle), map[string]any{
 			"Moodle": moodle.Status{Configured: true, BaseURL: "https://moodle.example.de",
 				Email: "me@example.de", Connected: true, LastError: "", UpdatedAt: "2026-11-30 10:00:00"},
+			"MaxFileMB":     50,
 			"MoodleBaseURL": "https://moodle.example.de",
 			"MoodleMock":    true,
 			"Saved":         true,
@@ -63,11 +70,13 @@ func TestTemplatesRender(t *testing.T) {
 		})},
 		{name: "module", layout: true, data: merge(shell(idle), map[string]any{
 			"Module": module, "Description": Markdown(module.DescriptionMD),
-			"Tabs": tabs, "Area": tabs[0], "Files": []store.File{file}, "Edit": false,
+			"Tabs": tabs, "Area": tabs[0], "Files": []store.File{file},
+			"Archived": []store.File{archived}, "Edit": false,
 		})},
 		{name: "module", layout: true, data: merge(shell(idle), map[string]any{
-			"Module": module, "Description": Markdown(module.DescriptionMD),
-			"Tabs": tabs, "Area": tabs[1], "Files": []store.File{file}, "Edit": true,
+			"Module": manual, "Description": Markdown(module.DescriptionMD),
+			"Tabs": tabs, "Area": tabs[1], "Files": []store.File{file},
+			"Archived": []store.File{}, "Edit": true,
 		})},
 		{name: "filetext", layout: true, data: merge(shell(idle), map[string]any{
 			"File": file, "Text": "## Topics", "Rendered": Markdown("## Topics"), "IsMarkdown": true,

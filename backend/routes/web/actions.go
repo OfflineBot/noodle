@@ -136,15 +136,56 @@ func (h *Handler) runSync(c *fiber.Ctx) error {
 	return back(c, "/")
 }
 
-func (h *Handler) setInterval(c *fiber.Ctx) error {
+// saveSyncSettings takes the scheduler interval and the archive size limit.
+func (h *Handler) saveSyncSettings(c *fiber.Ctx) error {
 	minutes, err := strconv.Atoi(c.FormValue("minutes"))
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "minutes must be a number")
 	}
+	megabytes, err := strconv.Atoi(c.FormValue("max_file_mb"))
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "the size limit must be a number")
+	}
 	if err := h.Sync.SetInterval(minutes); err != nil {
 		return fail(err)
 	}
-	return back(c, "/settings?saved=1")
+	if err := h.Sync.SetMaxFileMB(megabytes); err != nil {
+		return fail(err)
+	}
+	return c.Redirect("/settings?saved=1", fiber.StatusSeeOther)
+}
+
+func (h *Handler) createModule(c *fiber.Ctx) error {
+	moduleID, err := h.Content.CreateModule(c.FormValue("name"), c.FormValue("shortname"),
+		c.FormValue("semester"))
+	if err != nil {
+		return fail(err)
+	}
+	return c.Redirect(fmt.Sprintf("/modules/%d", moduleID), fiber.StatusSeeOther)
+}
+
+func (h *Handler) deleteModule(c *fiber.Ctx) error {
+	moduleID, err := id(c)
+	if err != nil {
+		return err
+	}
+	if err := h.Content.DeleteModule(moduleID); err != nil {
+		return fail(err)
+	}
+	return c.Redirect("/", fiber.StatusSeeOther)
+}
+
+// archiveFile takes a file out of use, or brings it back.
+func (h *Handler) archiveFile(c *fiber.Ctx) error {
+	fileID, err := id(c)
+	if err != nil {
+		return err
+	}
+	archived := c.FormValue("archived") == "1"
+	if err := h.Content.SetArchived(fileID, archived, c.FormValue("reason")); err != nil {
+		return fail(err)
+	}
+	return back(c, "/")
 }
 
 // saveMoodle takes email and password once and keeps neither readable. A first

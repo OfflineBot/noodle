@@ -95,8 +95,10 @@ environment variable:
 | `moodle.base_url` | `DS_MOODLE_BASE_URL` | – (only prefills the settings form) |
 | `moodle.mock` | `DS_MOODLE_MOCK` | `false` (development switch) |
 
-The sync interval can also be changed at runtime on the settings page or via the
-API; that value is stored in the database and wins over the configuration.
+The sync interval can also be changed at runtime on the settings page, via
+`PUT /api/settings` or with the MCP tool `set_settings`; that value is stored in
+the database and wins over the configuration. The same page holds the size from
+which new originals are archived instead of downloaded.
 
 ## Moodle connection
 
@@ -126,6 +128,28 @@ Part of preparing a file, never a change to it: text, markdown, html, pdf, docx
 and pptx are read directly, photographed or scanned pages (png, jpg, tiff) go
 through tesseract, which the image installs with German and English data. A
 scanned pdf without a text layer is not run through OCR.
+
+## Modules
+
+One module per Moodle course, plus modules created by hand on the overview page,
+through `POST /api/modules` or with the MCP tool `create_module`, for a subject
+that has no Moodle course. A manual module can be deleted with everything below
+it; a Moodle module cannot, because the next sync would bring it back. Manual
+modules carry a negative placeholder `course_id`, since Moodle never hands out
+negative ids.
+
+## Archive
+
+A file that is not worth reading stays as a record but is not used: it has no
+text, so it is out of the search, out of the file lists and out of what agents
+read. Archive and activate it on the module page, with `PUT /api/files/:id/archived`
+or with the MCP tool `update_file`.
+
+New originals above the size limit (settings page, `max_file_mb`, 50 MB by
+default, 0 for no limit) are recorded as archived **without being downloaded**,
+which keeps lecture recordings out of the disk and out of the sync. Activating
+such a file fetches it right then. A file the user activated stays active, no
+matter its size.
 
 ## Module areas
 
@@ -160,9 +184,15 @@ tools, the write token gets all of them.
 | `get_file` | read | one file's metadata and its source originals |
 | `get_file_text` | read | the text of a file: markdown, or text extracted from an original |
 | `search` | read | full text search |
+| `get_settings` | read | sync interval and archive size limit |
 | `update_module_description` | write | replace the markdown description |
 | `write_markdown_file` | write | write a summary, flashcard set, exercise, learning path …; same title overwrites |
+| `upload_file` | write | upload any other file, base64, up to 10 MB |
+| `update_file` | write | title, kind, source originals, and archived yes/no |
 | `delete_file` | write | delete a file of a writable area |
+| `create_module` | write | add a module for a subject without a Moodle course |
+| `delete_module` | write | delete a manual module with its files |
+| `set_settings` | write | sync interval and archive size limit |
 
 Agents cannot write the original area; that is the sync's alone. Files written
 over MCP are marked as AI generated and keep the agent name, their version and
@@ -192,19 +222,24 @@ All paths are prefixed with `/api`.
 |---|---|---|
 | GET | `/areas` | the registered areas with their kinds |
 | GET | `/modules` | all modules with file and content counts |
+| POST | `/modules` | create a module by hand (`{"name": "…", "shortname": "…", "semester": "…"}`) |
 | GET | `/modules/:id` | one module including its markdown description |
+| DELETE | `/modules/:id` | delete a manual module with its files |
 | PUT | `/modules/:id/description` | replace the description (`{"markdown": "…"}`) |
-| GET | `/modules/:id/files?area=` | files of a module, optionally one area |
+| GET | `/modules/:id/files?area=&archived=1` | active files of a module, or the archived ones |
 | POST | `/modules/:id/files` | upload into a writable area (multipart: `file`, `area`, `kind`) |
 | POST | `/modules/:id/markdown` | write a markdown file; same title overwrites |
 | GET | `/files/:id` | file metadata including its source originals |
 | GET | `/files/:id/raw` | the file itself |
 | GET | `/files/:id/text` | its text, extracted or markdown |
+| PUT | `/files/:id` | change title and kind |
+| PUT | `/files/:id/archived` | archive a file or bring it back (`{"archived": true}`) |
 | DELETE | `/files/:id` | delete a file of a writable area |
 | GET | `/search?q=&module=&limit=` | full text search over all file text |
 | GET | `/sync` | running state, current step, last run, interval |
 | POST | `/sync` | start a sync in the background (202, or 409 while one runs) |
-| PUT | `/sync/interval` | set the interval (`{"minutes": 30}`) |
+| GET | `/settings` | sync interval and archive size limit |
+| PUT | `/settings` | change them (`{"sync_interval_minutes": 30, "max_file_mb": 50}`) |
 | GET | `/moodle` | connection status: base url, email, connected — never the password |
 | PUT | `/moodle` | store the connection (`{"base_url": "…", "email": "…", "password": "…"}`) |
 | DELETE | `/moodle` | remove the connection |
@@ -216,12 +251,12 @@ SQLite, migrations in `backend/store/migrations`, applied at startup.
 | Table | Holds |
 |---|---|
 | `modules` | one row per Moodle course, with the markdown description |
-| `files` | every file of every area: hash, Moodle url, version, provenance |
+| `files` | every file of every area: hash, Moodle url, version, provenance, archive flag |
 | `extractions` | the text of a file |
 | `file_sources` | which originals a prepared file was derived from |
 | `moodle_account` | base url, email, encrypted password, Moodle token |
 | `sync_runs` | history of sync runs with counts and errors |
-| `settings` | runtime settings, currently the sync interval |
+| `settings` | runtime settings: sync interval and archive size limit |
 | `search_index` | FTS5 index, kept by triggers |
 
 Prepared files carry a version counter, who wrote them and the originals they
@@ -237,7 +272,8 @@ as the sync section describes.
 - A file changed in Moodle replaces the local version and the prepared files
   derived from it are dropped; a file removed in Moodle is deleted locally for
   good. There is no archive and no history of originals.
-- Own files and module descriptions are never touched by the sync.
+- Own files, manual modules and module descriptions are never touched by the sync.
+- A new original above the size limit is recorded as archived and not downloaded.
 - A course that disappears from Moodle keeps its module, so the notes and uploads
   that belong to it survive.
 - The scheduler skips its run while no Moodle connection is set up.

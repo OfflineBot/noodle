@@ -73,12 +73,15 @@ func run(configPath string) error {
 		ErrorHandler:          errorHandler,
 		BodyLimit:             256 * 1024 * 1024,
 	})
+	contentService := content.New(db, files)
+	contentService.SetFetcher(syncService.FetchFile)
+
 	routes.Register(app, routes.Deps{
 		Cfg:     cfg,
 		Version: version,
 		DB:      db,
 		Files:   files,
-		Content: content.New(db, files),
+		Content: contentService,
 		Sync:    syncService,
 		Account: account,
 	})

@@ -27,14 +27,17 @@
         </div>
     </form>
 
-    <form method="post" action="/settings/interval" class="card">
-        <h3>Scheduler</h3>
-        <div class="muted">Automatic sync interval</div>
+    <form method="post" action="/settings/sync" class="card">
+        <h3>Sync</h3>
         <div class="row">
             <input type="number" name="minutes" min="1" value="{{.Sync.Interval}}" style="width:6rem">
-            <span class="muted">minutes</span>
-            <button>Save</button>
+            <span class="muted">minutes between syncs</span>
         </div>
+        <div class="row">
+            <input type="number" name="max_file_mb" min="0" value="{{.MaxFileMB}}" style="width:6rem">
+            <span class="muted">MB: larger originals are archived, not downloaded (0 = no limit)</span>
+        </div>
+        <button>Save</button>
     </form>
 
     {{if .Moodle.Configured}}
