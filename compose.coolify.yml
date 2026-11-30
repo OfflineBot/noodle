@@ -12,9 +12,9 @@ services:
       DS_READ_TOKEN: ${DS_READ_TOKEN:?}
       DS_WRITE_TOKEN: ${DS_WRITE_TOKEN:?}
       DS_FRONTEND_PASSWORD: ${DS_FRONTEND_PASSWORD:?}
-      DS_MOODLE_MOCK: ${DS_MOODLE_MOCK:-true}
+      # The Moodle email and password are entered on the settings page.
+      DS_MOODLE_MOCK: ${DS_MOODLE_MOCK:-false}
       DS_MOODLE_BASE_URL: ${DS_MOODLE_BASE_URL:-}
-      DS_MOODLE_TOKEN: ${DS_MOODLE_TOKEN:-}
       DS_SYNC_INTERVAL_MINUTES: ${DS_SYNC_INTERVAL_MINUTES:-30}
       DS_LOG_LEVEL: ${DS_LOG_LEVEL:-info}
     volumes:

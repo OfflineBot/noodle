@@ -78,8 +78,9 @@ func addReadTools(server *sdk.Server, d Deps) {
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
-		Name:        "list_files",
-		Description: "List the files of a module. Originals come from Moodle, uploads from the own areas.",
+		Name: "list_files",
+		Description: "List the files of a module. Every area holds files: the originals from " +
+			"Moodle, and the markdown files and uploads of the other areas.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in areaInput) (*sdk.CallToolResult, struct {
 		Files []store.File `json:"files"`
 	}, error) {
@@ -90,8 +91,9 @@ func addReadTools(server *sdk.Server, d Deps) {
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
-		Name:        "get_file_text",
-		Description: "Read the text extracted from a file. The original file is never changed.",
+		Name: "get_file_text",
+		Description: "Read the text of a file: the markdown of a prepared file, or the text " +
+			"extracted from an original. The file itself is never changed.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		FileID int `json:"file_id"`
 	}) (*sdk.CallToolResult, struct {
@@ -113,32 +115,6 @@ func addReadTools(server *sdk.Server, d Deps) {
 			return nil, out{}, fmt.Errorf("no extracted text for %q: %w", file.Filename, err)
 		}
 		return nil, out{FileID: file.ID, Filename: file.Filename, Text: text}, nil
-	})
-
-	sdk.AddTool(server, &sdk.Tool{
-		Name:        "list_contents",
-		Description: "List the prepared and own contents of a module, optionally of one area.",
-	}, func(_ context.Context, _ *sdk.CallToolRequest, in areaInput) (*sdk.CallToolResult, struct {
-		Contents []store.Content `json:"contents"`
-	}, error) {
-		contents, err := store.ListContents(d.DB, in.ModuleID, in.Area)
-		return nil, struct {
-			Contents []store.Content `json:"contents"`
-		}{Contents: contents}, err
-	})
-
-	sdk.AddTool(server, &sdk.Tool{
-		Name:        "get_content",
-		Description: "Read one prepared or own content including the originals it was derived from.",
-	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
-		ContentID int `json:"content_id"`
-	}) (*sdk.CallToolResult, struct {
-		Content store.Content `json:"content"`
-	}, error) {
-		item, err := store.GetContent(d.DB, in.ContentID)
-		return nil, struct {
-			Content store.Content `json:"content"`
-		}{Content: item}, err
 	})
 
 	sdk.AddTool(server, &sdk.Tool{

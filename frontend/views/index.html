@@ -1,12 +1,12 @@
 <header class="top">
     <h1>Modules</h1>
-    <span class="muted">files / prepared contents · <kbd>/</kbd> search · <kbd>s</kbd> Sync</span>
+    <span class="muted"><kbd>/</kbd> search · <kbd>s</kbd> sync · <kbd>,</kbd> settings</span>
 </header>
 
 {{if .Modules}}
 <table>
     <thead>
-    <tr><th>Module</th><th>Semester</th><th>Files</th><th>Contents</th><th>Updated</th></tr>
+    <tr><th>Module</th><th>Semester</th><th>Originals</th><th>Prepared</th><th>Updated</th></tr>
     </thead>
     <tbody>
     {{range .Modules}}
@@ -14,12 +14,12 @@
         <td><a href="/modules/{{.ID}}">{{.Name}}</a> <span class="badge">{{.Shortname}}</span></td>
         <td>{{.Semester}}</td>
         <td>{{.FileCount}}</td>
-        <td>{{.ContentCount}}</td>
+        <td>{{.PreparedCount}}</td>
         <td class="muted">{{.UpdatedAt}}</td>
     </tr>
     {{end}}
     </tbody>
 </table>
 {{else}}
-<p class="muted">No modules yet. Run a sync to pull the courses from Moodle.</p>
+<p class="muted">No modules yet. <a href="/settings">Connect Moodle</a>, then run a sync.</p>
 {{end}}

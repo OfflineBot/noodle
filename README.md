@@ -8,9 +8,10 @@ Go + Fiber + SQLite. Runs on one port (default `19080`), bound to `127.0.0.1`.
 ## Status
 
 Working: configuration, SQLite schema with migrations, the `MoodleSource`
-interface with a mock and the real client, background and manual sync with hash
-based deduplication, text extraction, the five module areas, full text search,
-REST API, MCP server, and the frontend.
+interface with a mock and the real client, the Moodle connection entered in the
+frontend, background and manual sync with hash based deduplication, text
+extraction, the five module areas, full text search, REST API, MCP server, and
+the frontend with its settings page.
 
 ## Structure
 
@@ -21,10 +22,10 @@ backend/
   store/                SQL queries and migrations
   service/
     areas/              registry of the five module areas
-    content/            writes prepared and own content
+    content/            writes the files of the writable areas
     extract/            file text extraction (text, html, pdf, docx, pptx)
     filestore/          original files on disk, path traversal safe
-    moodle/             MoodleSource interface, real client, mock
+    moodle/             MoodleSource interface, client, mock, stored account
     sync/               sync logic and scheduler
   routes/
     api/                REST endpoints
@@ -50,8 +51,9 @@ cp backend/config.example.json backend/config.json   # set the tokens
 cd backend && go run . -config config.json
 ```
 
-Open http://127.0.0.1:19080 and log in with `frontend_password`.
-With `moodle.mock` on, a sync fills two example modules.
+Open http://127.0.0.1:19080 and log in with `frontend_password`. Enter the Moodle
+email and password under Settings, then run a sync. With `moodle.mock` on, a sync
+fills two example modules instead and no credentials are needed.
 
 ## Run with Docker and Cloudflare
 
@@ -87,12 +89,23 @@ environment variable:
 | `frontend_password` | `DS_FRONTEND_PASSWORD` | – (required) |
 | `sync_interval_minutes` | `DS_SYNC_INTERVAL_MINUTES` | `30` |
 | `log_level` | `DS_LOG_LEVEL` | `info` |
-| `moodle.base_url` | `DS_MOODLE_BASE_URL` | – |
-| `moodle.token` | `DS_MOODLE_TOKEN` | – |
+| `moodle.base_url` | `DS_MOODLE_BASE_URL` | – (only prefills the settings form) |
 | `moodle.mock` | `DS_MOODLE_MOCK` | `true` |
 
-The sync interval can also be changed at runtime in the frontend or via the API;
-that value is stored in the database and wins over the configuration.
+The sync interval can also be changed at runtime on the settings page or via the
+API; that value is stored in the database and wins over the configuration.
+
+## Moodle connection
+
+Email and password are entered on the settings page, never in a configuration
+file. Saving them logs in once through the Moodle library: the token it returns
+is stored and used by the sync, the password is encrypted with AES-GCM and the
+email is the only part that can be read back, through the settings page or
+`GET /api/moodle`. No endpoint, template or MCP tool returns the password.
+
+The encryption key is derived from `write_token`, so after rotating that token
+the password has to be entered again. When Moodle rejects the stored token, the
+sync logs in again by itself and stores the new one.
 
 ## Security
 
@@ -105,6 +118,9 @@ that value is stored in the database and wins over the configuration.
 - File access is restricted to the file root; stored names are sanitised.
 
 ## Module areas
+
+Every area holds files. The originals come from Moodle; the other areas hold
+markdown files that the user or an agent writes, plus uploads.
 
 | Key | Area | Written by |
 |---|---|---|
@@ -130,17 +146,14 @@ tools, the write token gets all of them.
 | `get_module` | read | description plus item count per area |
 | `list_files` | read | files of a module, optionally one area |
 | `get_file_text` | read | the text extracted from a file |
-| `list_contents` | read | prepared and own contents |
-| `get_content` | read | one content with its source originals |
 | `search` | read | full text search |
 | `update_module_description` | write | replace the markdown description |
-| `create_content` | write | add a summary, flashcard set, exercise, learning path … |
-| `update_content` | write | overwrite a content, counting up its version |
-| `delete_content` | write | delete a content |
+| `write_markdown_file` | write | write a summary, flashcard set, exercise, learning path …; same title overwrites |
+| `delete_file` | write | delete a file of a writable area |
 
-Agents cannot write the original area; that is the sync's alone. Contents created
-over MCP are marked as AI generated and keep the agent name and their source
-originals as provenance.
+Agents cannot write the original area; that is the sync's alone. Files written
+over MCP are marked as AI generated and keep the agent name, their version and
+their source originals as provenance.
 
 Claude Code, for example, connects with:
 
@@ -150,7 +163,7 @@ claude mcp add --transport http noodle https://<host>/mcp \
 ```
 
 Learning progress is deliberately not tracked; quizzes and exercise questions are
-stored as prepared contents and used in conversation.
+stored as markdown files and used in conversation.
 
 ## REST API
 
@@ -164,19 +177,18 @@ All paths are prefixed with `/api`.
 | PUT | `/modules/:id/description` | replace the description (`{"markdown": "…"}`) |
 | GET | `/modules/:id/files?area=` | files of a module, optionally one area |
 | POST | `/modules/:id/files` | upload into a writable area (multipart: `file`, `area`, `kind`) |
-| GET | `/files/:id` | file metadata |
-| GET | `/files/:id/raw` | the original file |
-| GET | `/files/:id/text` | the extracted text |
-| DELETE | `/files/:id` | delete an uploaded file (never a Moodle original) |
-| GET | `/modules/:id/contents?area=` | prepared and own contents |
-| POST | `/modules/:id/contents` | create a content |
-| GET | `/contents/:id` | one content including its source files |
-| PUT | `/contents/:id` | overwrite a content, counting up its version |
-| DELETE | `/contents/:id` | delete a content |
-| GET | `/search?q=&module=&limit=` | full text search over text and contents |
-| GET | `/sync` | running state, last run, interval |
-| POST | `/sync` | start a sync (409 while one runs) |
+| POST | `/modules/:id/markdown` | write a markdown file; same title overwrites |
+| GET | `/files/:id` | file metadata including its source originals |
+| GET | `/files/:id/raw` | the file itself |
+| GET | `/files/:id/text` | its text, extracted or markdown |
+| DELETE | `/files/:id` | delete a file of a writable area |
+| GET | `/search?q=&module=&limit=` | full text search over all file text |
+| GET | `/sync` | running state, current step, last run, interval |
+| POST | `/sync` | start a sync in the background (202, or 409 while one runs) |
 | PUT | `/sync/interval` | set the interval (`{"minutes": 30}`) |
+| GET | `/moodle` | connection status: base url, email, connected — never the password |
+| PUT | `/moodle` | store the connection (`{"base_url": "…", "email": "…", "password": "…"}`) |
+| DELETE | `/moodle` | remove the connection |
 
 ## Database
 
@@ -185,17 +197,17 @@ SQLite, migrations in `backend/store/migrations`, applied at startup.
 | Table | Holds |
 |---|---|
 | `modules` | one row per Moodle course, with the markdown description |
-| `files` | originals and own uploads, with hash and Moodle url |
-| `extractions` | the extracted text of a file |
-| `contents` | prepared and own contents, versioned, with provenance |
-| `content_sources` | which originals a content was derived from |
+| `files` | every file of every area: hash, Moodle url, version, provenance |
+| `extractions` | the text of a file |
+| `file_sources` | which originals a prepared file was derived from |
+| `moodle_account` | base url, email, encrypted password, Moodle token |
 | `sync_runs` | history of sync runs with counts and errors |
 | `settings` | runtime settings, currently the sync interval |
 | `search_index` | FTS5 index, kept by triggers |
 
-Prepared contents carry a version counter, the agent that wrote them and the
-originals they came from. Originals have no history: a changed file replaces the
-previous one, as the sync section describes.
+Prepared files carry a version counter, who wrote them and the originals they
+came from. Originals have no history: a changed file replaces the previous one,
+as the sync section describes.
 
 ## Sync
 
@@ -203,10 +215,12 @@ previous one, as the sync section describes.
 - Manual runs via frontend or `POST /api/sync`; parallel runs are rejected.
 - Unchanged files are skipped by their Moodle timestamp, changed ones are
   compared by hash, so nothing is stored twice.
-- A file changed in Moodle replaces the local version and its derived contents
-  are dropped; a file removed in Moodle is deleted locally for good. There is no
-  archive and no history of originals.
-- Own content and module descriptions are never touched by the sync.
+- A file changed in Moodle replaces the local version and the prepared files
+  derived from it are dropped; a file removed in Moodle is deleted locally for
+  good. There is no archive and no history of originals.
+- Own files and module descriptions are never touched by the sync.
+- A manual sync starts in the background and the frontend shows the current step
+  while Moodle is being read, which takes a while on a real instance.
 
 ## Tests
 

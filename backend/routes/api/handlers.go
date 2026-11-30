@@ -144,37 +144,14 @@ func (h *Handler) deleteFile(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := h.Content.DeleteFile(fileID); err != nil {
+	if err := h.Content.Delete(fileID); err != nil {
 		return fail(err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-func (h *Handler) listContents(c *fiber.Ctx) error {
-	moduleID, err := id(c)
-	if err != nil {
-		return err
-	}
-	contents, err := store.ListContents(h.DB, moduleID, c.Query("area"))
-	if err != nil {
-		return fail(err)
-	}
-	return c.JSON(contents)
-}
-
-func (h *Handler) getContent(c *fiber.Ctx) error {
-	contentID, err := id(c)
-	if err != nil {
-		return err
-	}
-	item, err := store.GetContent(h.DB, contentID)
-	if err != nil {
-		return fail(err)
-	}
-	return c.JSON(item)
-}
-
-func (h *Handler) createContent(c *fiber.Ctx) error {
+// writeMarkdown creates or overwrites a markdown file of a writable area.
+func (h *Handler) writeMarkdown(c *fiber.Ctx) error {
 	moduleID, err := id(c)
 	if err != nil {
 		return err
@@ -191,7 +168,7 @@ func (h *Handler) createContent(c *fiber.Ctx) error {
 	if err := c.BodyParser(&body); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
 	}
-	contentID, err := h.Content.Create(content.Input{
+	fileID, err := h.Content.WriteMarkdown(content.Markdown{
 		ModuleID:    moduleID,
 		Area:        body.Area,
 		Kind:        body.Kind,
@@ -204,35 +181,35 @@ func (h *Handler) createContent(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(err)
 	}
-	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"id": contentID})
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"id": fileID})
 }
 
-func (h *Handler) updateContent(c *fiber.Ctx) error {
-	contentID, err := id(c)
+func (h *Handler) moodleStatus(c *fiber.Ctx) error {
+	status, err := h.Account.Status()
 	if err != nil {
-		return err
+		return fail(err)
 	}
+	return c.JSON(status)
+}
+
+// saveMoodle takes the credentials once; the password is never returned again.
+func (h *Handler) saveMoodle(c *fiber.Ctx) error {
 	var body struct {
-		Title       string `json:"title"`
-		BodyMD      string `json:"body_md"`
-		GeneratedBy string `json:"generated_by"`
-		SourceFiles []int  `json:"source_files"`
+		BaseURL  string `json:"base_url"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
 	}
-	if err := h.Content.Update(contentID, body.Title, body.BodyMD, body.GeneratedBy, body.SourceFiles); err != nil {
+	if err := h.Account.Save(body.BaseURL, body.Email, body.Password); err != nil {
 		return fail(err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-func (h *Handler) deleteContent(c *fiber.Ctx) error {
-	contentID, err := id(c)
-	if err != nil {
-		return err
-	}
-	if err := h.Content.Delete(contentID); err != nil {
+func (h *Handler) clearMoodle(c *fiber.Ctx) error {
+	if err := h.Account.Clear(); err != nil {
 		return fail(err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)
@@ -247,23 +224,19 @@ func (h *Handler) search(c *fiber.Ctx) error {
 }
 
 func (h *Handler) syncStatus(c *fiber.Ctx) error {
-	out := fiber.Map{"running": h.Sync.Running(), "interval_minutes": int(h.Sync.Interval(h.DefaultInterval).Minutes())}
-	run, ok, err := h.Sync.LastRun()
+	status, err := h.Sync.Status(h.DefaultInterval)
 	if err != nil {
 		return fail(err)
 	}
-	if ok {
-		out["last_run"] = run
-	}
-	return c.JSON(out)
+	return c.JSON(status)
 }
 
+// runSync starts the sync and returns at once; a Moodle run takes a while.
 func (h *Handler) runSync(c *fiber.Ctx) error {
-	stats, err := h.Sync.Run("manual")
-	if err != nil {
+	if err := h.Sync.Start("manual"); err != nil {
 		return fail(err)
 	}
-	return c.JSON(stats)
+	return c.Status(fiber.StatusAccepted).JSON(fiber.Map{"started": true})
 }
 
 func (h *Handler) setInterval(c *fiber.Ctx) error {

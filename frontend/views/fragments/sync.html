@@ -1,0 +1,12 @@
+<div class="muted" data-sync="{{if .Sync.Running}}running{{else}}idle{{end}}">
+    {{if .Sync.Running}}
+    <span class="status running">syncing …</span> {{.Sync.Step}}
+    {{else if .Sync.LastRun}}
+    <span class="status {{.Sync.LastRun.Status}}">{{.Sync.LastRun.Status}}</span>
+    {{.Sync.LastRun.StartedAt}} · +{{.Sync.LastRun.Added}} ~{{.Sync.LastRun.Updated}} −{{.Sync.LastRun.Deleted}}
+    {{if .Sync.LastRun.Message}}<div class="status error">{{.Sync.LastRun.Message}}</div>{{end}}
+    {{else}}
+    no sync yet
+    {{end}}
+    <div>every {{.Sync.Interval}} min</div>
+</div>

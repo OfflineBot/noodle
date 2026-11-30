@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
+// Moodle holds only what is not a credential: the email and password are entered
+// in the frontend and live in the database.
 type Moodle struct {
 	BaseURL string `json:"base_url"`
-	Token   string `json:"token"`
 	Mock    bool   `json:"mock"`
 }
 
@@ -64,7 +65,6 @@ func Load(path string) (Config, error) {
 	envString("DS_FRONTEND_DIR", &cfg.FrontendDir)
 	envString("DS_LOG_LEVEL", &cfg.LogLevel)
 	envString("DS_MOODLE_BASE_URL", &cfg.Moodle.BaseURL)
-	envString("DS_MOODLE_TOKEN", &cfg.Moodle.Token)
 	envBool("DS_MOODLE_MOCK", &cfg.Moodle.Mock)
 	envInt("DS_SYNC_INTERVAL_MINUTES", &cfg.SyncIntervalMin)
 
@@ -84,9 +84,6 @@ func (c Config) validate() error {
 	}
 	if c.SyncIntervalMin < 1 {
 		return errors.New("sync_interval_minutes must be at least 1")
-	}
-	if !c.Moodle.Mock && (c.Moodle.BaseURL == "" || c.Moodle.Token == "") {
-		return errors.New("moodle.base_url and moodle.token are required unless moodle.mock is set")
 	}
 	return nil
 }

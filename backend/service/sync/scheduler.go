@@ -66,6 +66,30 @@ func (s *Service) StartScheduler(ctx context.Context, fallback time.Duration) {
 	}()
 }
 
+// Status is what the frontend and the API report about the sync.
+type Status struct {
+	Running  bool           `json:"running"`
+	Step     string         `json:"step,omitempty"`
+	Interval int            `json:"interval_minutes"`
+	LastRun  *store.SyncRun `json:"last_run,omitempty"`
+}
+
+func (s *Service) Status(fallback time.Duration) (Status, error) {
+	status := Status{
+		Running:  s.Running(),
+		Step:     s.Step(),
+		Interval: int(s.Interval(fallback).Minutes()),
+	}
+	run, ok, err := s.LastRun()
+	if err != nil {
+		return status, err
+	}
+	if ok {
+		status.LastRun = &run
+	}
+	return status, nil
+}
+
 // LastRun reports the latest sync run, or false when none has happened yet.
 func (s *Service) LastRun() (store.SyncRun, bool, error) {
 	run, err := store.LatestSyncRun(s.db)

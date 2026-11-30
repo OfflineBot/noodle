@@ -17,17 +17,17 @@ type Module struct {
 	DescriptionMD string `json:"description_md"`
 	UpdatedAt     string `json:"updated_at"`
 	FileCount     int    `json:"file_count"`
-	ContentCount  int    `json:"content_count"`
+	PreparedCount int    `json:"prepared_count"`
 }
 
 const moduleColumns = `m.id, m.course_id, m.name, m.shortname, m.semester, m.description_md, m.updated_at,
-	(SELECT count(*) FROM files f WHERE f.module_id = m.id),
-	(SELECT count(*) FROM contents c WHERE c.module_id = m.id)`
+	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area = 'original'),
+	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area != 'original')`
 
 func scanModule(row interface{ Scan(...any) error }) (Module, error) {
 	var m Module
 	err := row.Scan(&m.ID, &m.CourseID, &m.Name, &m.Shortname, &m.Semester,
-		&m.DescriptionMD, &m.UpdatedAt, &m.FileCount, &m.ContentCount)
+		&m.DescriptionMD, &m.UpdatedAt, &m.FileCount, &m.PreparedCount)
 	return m, err
 }
 
@@ -93,13 +93,10 @@ func UpdateModuleDescription(db *sql.DB, id int, markdown string) error {
 	return nil
 }
 
-// AreaCounts reports how many items each area of a module holds, files and
-// prepared contents taken together.
+// AreaCounts reports how many files each area of a module holds.
 func AreaCounts(db *sql.DB, moduleID int) (map[string]int, error) {
 	counts := map[string]int{}
-	rows, err := db.Query(`SELECT area, count(*) FROM files WHERE module_id = ? GROUP BY area
-		UNION ALL
-		SELECT area, count(*) FROM contents WHERE module_id = ? GROUP BY area`, moduleID, moduleID)
+	rows, err := db.Query(`SELECT area, count(*) FROM files WHERE module_id = ? GROUP BY area`, moduleID)
 	if err != nil {
 		return nil, fmt.Errorf("area counts: %w", err)
 	}
@@ -111,7 +108,7 @@ func AreaCounts(db *sql.DB, moduleID int) (map[string]int, error) {
 		if err := rows.Scan(&area, &n); err != nil {
 			return nil, fmt.Errorf("scan area count: %w", err)
 		}
-		counts[area] += n
+		counts[area] = n
 	}
 	return counts, rows.Err()
 }

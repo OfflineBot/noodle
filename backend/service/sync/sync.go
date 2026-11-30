@@ -25,6 +25,7 @@ type Service struct {
 
 	mu      sync.Mutex
 	running bool
+	step    string
 	wake    chan struct{}
 }
 
@@ -44,22 +45,64 @@ func (s *Service) Running() bool {
 	return s.running
 }
 
-// Run performs one sync; parallel runs are rejected instead of queued.
-func (s *Service) Run(trigger string) (Stats, error) {
+// Step describes what the running sync is doing right now; Moodle takes its time
+// and the frontend shows this while it waits.
+func (s *Service) Step() string {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.step
+}
+
+func (s *Service) setStep(step string) {
+	s.mu.Lock()
+	s.step = step
+	s.mu.Unlock()
+}
+
+// reserve makes this goroutine the one running sync, or reports that one runs.
+func (s *Service) reserve() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.running {
-		s.mu.Unlock()
-		return Stats{}, ErrAlreadyRunning
+		return false
 	}
 	s.running = true
+	s.step = "starting"
+	return true
+}
+
+func (s *Service) release() {
+	s.mu.Lock()
+	s.running = false
+	s.step = ""
 	s.mu.Unlock()
+}
 
-	defer func() {
-		s.mu.Lock()
-		s.running = false
-		s.mu.Unlock()
+// Start runs a sync in the background, so a long Moodle run does not block the
+// request that triggered it.
+func (s *Service) Start(trigger string) error {
+	if !s.reserve() {
+		return ErrAlreadyRunning
+	}
+	go func() {
+		defer s.release()
+		if _, err := s.run(trigger); err != nil {
+			slog.Error("sync failed", "trigger", trigger, "err", err)
+		}
 	}()
+	return nil
+}
 
+// Run performs one sync and waits for it; parallel runs are rejected.
+func (s *Service) Run(trigger string) (Stats, error) {
+	if !s.reserve() {
+		return Stats{}, ErrAlreadyRunning
+	}
+	defer s.release()
+	return s.run(trigger)
+}
+
+func (s *Service) run(trigger string) (Stats, error) {
 	runID, err := store.StartSyncRun(s.db, trigger)
 	if err != nil {
 		return Stats{}, err
@@ -81,12 +124,14 @@ func (s *Service) Run(trigger string) (Stats, error) {
 func (s *Service) sync() (Stats, error) {
 	var stats Stats
 
+	s.setStep("loading courses from Moodle")
 	courses, err := s.src.Courses()
 	if err != nil {
 		return stats, fmt.Errorf("list courses: %w", err)
 	}
 
-	for _, course := range courses {
+	for i, course := range courses {
+		s.setStep(fmt.Sprintf("course %d/%d: %s", i+1, len(courses), course.Name))
 		moduleID, err := store.UpsertModule(s.db, course.ID, course.Name, course.Shortname, course.Semester)
 		if err != nil {
 			return stats, err
@@ -114,7 +159,8 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 	}
 
 	seen := make(map[int]bool, len(remote))
-	for _, rf := range remote {
+	for i, rf := range remote {
+		s.setStep(fmt.Sprintf("%s: file %d/%d %s", course.Name, i+1, len(remote), rf.Name))
 		existing, isKnown := byURL[rf.URL]
 		if isKnown {
 			seen[existing.ID] = true
@@ -164,7 +210,7 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			if err := store.ReplaceFile(s.db, existing.ID, row); err != nil {
 				return err
 			}
-			if err := store.DeleteGeneratedContents(s.db, existing.ID); err != nil {
+			if err := s.dropDerived(existing.ID); err != nil {
 				return err
 			}
 			stats.Updated++
@@ -176,6 +222,9 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 		if seen[f.ID] {
 			continue
 		}
+		if err := s.dropDerived(f.ID); err != nil {
+			return err
+		}
 		if err := s.files.Remove(f.RelPath); err != nil {
 			slog.Warn("file not removed from disk", "path", f.RelPath, "err", err)
 		}
@@ -184,6 +233,21 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 		}
 		stats.Deleted++
 		slog.Info("original deleted", "module", moduleID, "file", f.Filename)
+	}
+	return nil
+}
+
+// dropDerived deletes the files that were prepared from an original, on disk and
+// in the database, because the original they describe is gone or has changed.
+func (s *Service) dropDerived(fileID int) error {
+	paths, err := store.DeleteDerivedFiles(s.db, fileID)
+	if err != nil {
+		return err
+	}
+	for _, path := range paths {
+		if err := s.files.Remove(path); err != nil {
+			slog.Warn("derived file not removed from disk", "path", path, "err", err)
+		}
 	}
 	return nil
 }

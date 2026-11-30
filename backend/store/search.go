@@ -9,14 +9,13 @@ import (
 type SearchHit struct {
 	ModuleID int    `json:"module_id"`
 	Area     string `json:"area"`
-	RefKind  string `json:"ref_kind"` // "file" or "content"
-	RefID    int    `json:"ref_id"`
-	Title    string `json:"title"`
+	FileID   int    `json:"file_id"`
+	Filename string `json:"filename"`
 	Snippet  string `json:"snippet"`
 }
 
-// Search runs a full text search over extracted file text and prepared contents.
-// moduleID 0 searches all modules.
+// Search runs a full text search over the text of all files, originals and
+// prepared ones alike. moduleID 0 searches all modules.
 func Search(db *sql.DB, query string, moduleID, limit int) ([]SearchHit, error) {
 	match := ftsQuery(query)
 	if match == "" {
@@ -26,7 +25,7 @@ func Search(db *sql.DB, query string, moduleID, limit int) ([]SearchHit, error) 
 		limit = 25
 	}
 
-	sqlText := `SELECT module_id, area, ref_kind, ref_id, title,
+	sqlText := `SELECT module_id, area, ref_id, title,
 			snippet(search_index, 1, '', '', ' … ', 12)
 		FROM search_index WHERE search_index MATCH ?`
 	args := []any{match}
@@ -46,7 +45,7 @@ func Search(db *sql.DB, query string, moduleID, limit int) ([]SearchHit, error) 
 	var hits []SearchHit
 	for rows.Next() {
 		var h SearchHit
-		if err := rows.Scan(&h.ModuleID, &h.Area, &h.RefKind, &h.RefID, &h.Title, &h.Snippet); err != nil {
+		if err := rows.Scan(&h.ModuleID, &h.Area, &h.FileID, &h.Filename, &h.Snippet); err != nil {
 			return nil, fmt.Errorf("scan search hit: %w", err)
 		}
 		hits = append(hits, h)

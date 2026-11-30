@@ -56,8 +56,8 @@ func run(configPath string) error {
 		return err
 	}
 
-	source := moodleSource(cfg)
-	syncService := syncsvc.New(db, source, files)
+	account := moodle.NewAccount(db, cfg.WriteToken)
+	syncService := syncsvc.New(db, moodleSource(cfg, account), files)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -79,6 +79,7 @@ func run(configPath string) error {
 		Files:   files,
 		Content: content.New(db, files),
 		Sync:    syncService,
+		Account: account,
 	})
 
 	go func() {
@@ -93,11 +94,11 @@ func run(configPath string) error {
 	return app.Listen(cfg.Addr)
 }
 
-func moodleSource(cfg config.Config) moodle.Source {
+func moodleSource(cfg config.Config, account *moodle.Account) moodle.Source {
 	if cfg.Moodle.Mock {
 		return moodle.NewMock()
 	}
-	return moodle.NewClient(cfg.Moodle.BaseURL, cfg.Moodle.Token)
+	return moodle.NewClient(account)
 }
 
 func errorHandler(c *fiber.Ctx, err error) error {

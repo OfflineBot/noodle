@@ -103,7 +103,7 @@ func TestReadTokenHasNoWriteTools(t *testing.T) {
 	if !readTools["list_modules"] || !readTools["search"] {
 		t.Fatalf("reading tools missing: %v", readTools)
 	}
-	for _, name := range []string{"create_content", "update_content", "delete_content", "update_module_description"} {
+	for _, name := range []string{"write_markdown_file", "delete_file", "update_module_description"} {
 		if readTools[name] {
 			t.Fatalf("read token must not see %q", name)
 		}
@@ -111,42 +111,51 @@ func TestReadTokenHasNoWriteTools(t *testing.T) {
 
 	_, response = post(t, handler, "write", listTools)
 	writeTools := toolNames(t, response)
-	for _, name := range []string{"create_content", "update_content", "delete_content", "update_module_description"} {
+	for _, name := range []string{"write_markdown_file", "delete_file", "update_module_description"} {
 		if !writeTools[name] {
 			t.Fatalf("write token is missing %q", name)
 		}
 	}
 }
 
-func TestCreateContentThroughMCP(t *testing.T) {
+func TestWriteMarkdownFileThroughMCP(t *testing.T) {
 	handler := testHandler(t)
 
 	_, response := post(t, handler, "write", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":
-		{"name":"create_content","arguments":{"module_id":1,"area":"ai","title":"Overview",
+		{"name":"write_markdown_file","arguments":{"module_id":1,"area":"ai","title":"Topic overview",
 		"body_md":"## Topics","generated_by":"test"}}}`)
 	result := response["result"].(map[string]any)
 	if result["isError"] == true {
-		t.Fatalf("create_content failed: %v", result)
+		t.Fatalf("write_markdown_file failed: %v", result)
 	}
-	if id := result["structuredContent"].(map[string]any)["content_id"]; id != float64(1) {
-		t.Fatalf("content_id = %v, want 1", id)
+	if id := result["structuredContent"].(map[string]any)["file_id"]; id != float64(1) {
+		t.Fatalf("file_id = %v, want 1", id)
 	}
 
 	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":
-		{"name":"list_contents","arguments":{"module_id":1,"area":"ai"}}}`)
-	contents := response["result"].(map[string]any)["structuredContent"].(map[string]any)["contents"].([]any)
-	if len(contents) != 1 {
-		t.Fatalf("want one content, got %v", contents)
+		{"name":"list_files","arguments":{"module_id":1,"area":"ai"}}}`)
+	files := response["result"].(map[string]any)["structuredContent"].(map[string]any)["files"].([]any)
+	if len(files) != 1 {
+		t.Fatalf("want one file, got %v", files)
 	}
-	if first := contents[0].(map[string]any); first["title"] != "Overview" || first["is_ai"] != true {
-		t.Fatalf("unexpected content %v", first)
+	first := files[0].(map[string]any)
+	if first["title"] != "Topic overview" || first["is_ai"] != true || first["filename"] != "topic-overview.md" {
+		t.Fatalf("unexpected file %v", first)
+	}
+
+	// The markdown is readable again as the file text.
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":
+		{"name":"get_file_text","arguments":{"file_id":1}}}`)
+	text := response["result"].(map[string]any)["structuredContent"].(map[string]any)["text"]
+	if text != "## Topics" {
+		t.Fatalf("text = %v", text)
 	}
 }
 
 func TestOriginalAreaIsRejected(t *testing.T) {
 	handler := testHandler(t)
 	_, response := post(t, handler, "write", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":
-		{"name":"create_content","arguments":{"module_id":1,"area":"original","title":"x","body_md":"y"}}}`)
+		{"name":"write_markdown_file","arguments":{"module_id":1,"area":"original","title":"x","body_md":"y"}}}`)
 	result := response["result"].(map[string]any)
 	if result["isError"] != true {
 		t.Fatalf("writing the original area must fail: %v", result)
