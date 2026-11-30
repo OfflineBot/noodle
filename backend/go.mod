@@ -3,7 +3,7 @@ module github.com/OfflineBot/noodle/backend
 go 1.26.2
 
 require (
-	github.com/OfflineBot/nicht-libs/moodle v0.0.0
+	github.com/OfflineBot/nicht-libs/moodle v0.0.0-20260910111344-7f1f143dbef5
 	github.com/gofiber/fiber/v2 v2.52.6
 	github.com/gofiber/template/html/v2 v2.1.3
 	github.com/ledongthuc/pdf v0.0.0-20261125152515-e8918f005efa
@@ -42,5 +42,3 @@ require (
 	modernc.org/mathutil v1.6.0 // indirect
 	modernc.org/memory v1.8.0 // indirect
 )
-
-replace github.com/OfflineBot/nicht-libs/moodle => ./libs/nicht-libs/moodle

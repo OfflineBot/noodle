@@ -91,6 +91,20 @@ func addReadTools(server *sdk.Server, d Deps) {
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
+		Name:        "get_file",
+		Description: "Read one file's metadata, including the originals it was derived from.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		FileID int `json:"file_id"`
+	}) (*sdk.CallToolResult, struct {
+		File store.File `json:"file"`
+	}, error) {
+		file, err := store.GetFile(d.DB, in.FileID)
+		return nil, struct {
+			File store.File `json:"file"`
+		}{File: file}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
 		Name: "get_file_text",
 		Description: "Read the text of a file: the markdown of a prepared file, or the text " +
 			"extracted from an original. The file itself is never changed.",

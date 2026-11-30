@@ -26,7 +26,8 @@ type Config struct {
 	SyncInterval     time.Duration `json:"-"`
 	SyncIntervalMin  int           `json:"sync_interval_minutes"`
 	LogLevel         string        `json:"log_level"`
-	Moodle           Moodle        `json:"moodle"`
+	// Moodle.Mock is off by default; it is a development switch.
+	Moodle Moodle `json:"moodle"`
 }
 
 func Default() Config {
@@ -36,7 +37,6 @@ func Default() Config {
 		FrontendDir:     "../frontend",
 		SyncIntervalMin: 30,
 		LogLevel:        "info",
-		Moodle:          Moodle{Mock: true},
 	}
 }
 

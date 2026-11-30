@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strconv"
 
@@ -136,11 +137,15 @@ func (h *Handler) setInterval(c *fiber.Ctx) error {
 	return back(c, "/settings?saved=1")
 }
 
-// saveMoodle takes email and password once and keeps neither readable.
+// saveMoodle takes email and password once and keeps neither readable. A first
+// sync starts right away, which is what the user wants after connecting.
 func (h *Handler) saveMoodle(c *fiber.Ctx) error {
 	err := h.Account.Save(c.FormValue("base_url"), c.FormValue("email"), c.FormValue("password"))
 	if err != nil {
 		return c.Redirect("/settings?error="+url.QueryEscape(err.Error()), fiber.StatusSeeOther)
+	}
+	if err := h.Sync.Start("manual"); err != nil {
+		slog.Info("first sync not started", "reason", err)
 	}
 	return c.Redirect("/settings?saved=1", fiber.StatusSeeOther)
 }

@@ -17,6 +17,18 @@ func NewClient(account *Account) *Client {
 	return &Client{account: account}
 }
 
+// Ready reports whether a Moodle connection has been set up in the frontend.
+func (c *Client) Ready() error {
+	status, err := c.account.Status()
+	if err != nil {
+		return err
+	}
+	if !status.Configured {
+		return ErrNoAccount
+	}
+	return nil
+}
+
 // call runs a library call with the current token and retries once with a fresh
 // token when Moodle rejects the stored one.
 func (c *Client) call(fn func(baseURL, token string) error) error {

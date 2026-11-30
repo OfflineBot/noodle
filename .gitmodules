@@ -1,3 +1,0 @@
-[submodule "backend/libs/nicht-libs"]
-	path = backend/libs/nicht-libs
-	url = https://github.com/OfflineBot/nicht-libs.git

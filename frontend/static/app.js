@@ -40,13 +40,20 @@ if (editor && preview) {
 // While Moodle is read the sidebar shows the current step; reload once it is done.
 const statusBox = document.querySelector('[data-sync-status]');
 if (statusBox) {
-    let wasRunning = statusBox.querySelector('[data-sync]')?.dataset.sync === 'running';
-    setInterval(async () => {
+    const isRunning = () => statusBox.querySelector('[data-sync]')?.dataset.sync === 'running';
+    let wasRunning = isRunning();
+    const poll = async () => {
         const response = await fetch('/sync/status');
-        if (!response.ok) return;
-        statusBox.innerHTML = await response.text();
-        const running = statusBox.querySelector('[data-sync]')?.dataset.sync === 'running';
-        if (wasRunning && !running) location.reload();
-        wasRunning = running;
-    }, 2000);
+        if (response.ok) {
+            statusBox.innerHTML = await response.text();
+            if (wasRunning && !isRunning()) {
+                location.reload();
+                return;
+            }
+            wasRunning = isRunning();
+        }
+        // Follow a running sync closely, idle along otherwise.
+        setTimeout(poll, wasRunning ? 2000 : 15000);
+    };
+    setTimeout(poll, wasRunning ? 2000 : 15000);
 }
