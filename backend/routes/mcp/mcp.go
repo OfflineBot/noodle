@@ -65,13 +65,33 @@ func bearer(r *http.Request) string {
 	return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 }
 
+// instructions tell a client how this server is meant to be used, so an agent
+// does not have to infer the workflow from the tool list.
+const instructions = `noodle holds the material of one Moodle course per module.
+
+Every area of a module holds files:
+- original: the untouched Moodle files, written by the sync only, never writable
+- exercises, exams: exercises and practice exams taken from the originals
+- ai: topic overview and summaries, the entry point for agents
+- own: the user's own notes, kinds prof_hints, old_exam, note and email
+
+Work like this: list_modules, then get_module for the exam format and topics the
+user wrote down, and read the own area first - prof_hints says what the exam will
+cover. Use search or list_files plus get_file_text to read the material, and
+write results back with write_markdown_file, passing source_file_ids so every
+prepared file points at the originals it came from. Writing the same title again
+overwrites that file and counts its version up.
+
+Learning progress is not tracked: keep quizzes and exercise questions as markdown
+files and run the practice in conversation.`
+
 func newServer(d Deps, role Role) *sdk.Server {
 	server := sdk.NewServer(&sdk.Implementation{
 		Name:        "noodle",
 		Title:       "noodle exam preparation",
-		Description: "Moodle course material per module: originals, extracted text and prepared contents.",
+		Description: "Moodle course material per module: originals, extracted text and prepared files.",
 		Version:     d.Version,
-	}, nil)
+	}, &sdk.ServerOptions{Instructions: instructions})
 
 	addReadTools(server, d)
 	if role == RoleWrite {

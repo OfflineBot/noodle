@@ -59,6 +59,10 @@ func (s *Service) StartScheduler(ctx context.Context, fallback time.Duration) {
 			case <-timer.C:
 			}
 
+			if err := s.Ready(); err != nil {
+				slog.Debug("scheduled sync skipped", "reason", err)
+				continue
+			}
 			if _, err := s.Run("scheduler"); err != nil && !errors.Is(err, ErrAlreadyRunning) {
 				slog.Error("scheduled sync failed", "err", err)
 			}

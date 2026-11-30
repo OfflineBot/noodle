@@ -24,6 +24,7 @@ func registerLogin(app *fiber.App, cfg config.Config) {
 			Value:    sessionToken(hash(cfg.FrontendPassword)),
 			Path:     "/",
 			HTTPOnly: true,
+			Secure:   overHTTPS(c),
 			SameSite: fiber.CookieSameSiteLaxMode,
 			Expires:  time.Now().Add(30 * 24 * time.Hour),
 		})
@@ -34,4 +35,10 @@ func registerLogin(app *fiber.App, cfg config.Config) {
 		c.ClearCookie(sessionCookie)
 		return c.Redirect("/login", fiber.StatusSeeOther)
 	})
+}
+
+// overHTTPS reports whether the request reached us over TLS, directly or through
+// the Cloudflare tunnel, so the session cookie can be marked secure.
+func overHTTPS(c *fiber.Ctx) bool {
+	return c.Protocol() == "https" || c.Get("X-Forwarded-Proto") == "https"
 }

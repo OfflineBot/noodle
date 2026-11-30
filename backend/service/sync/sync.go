@@ -18,6 +18,20 @@ import (
 // ErrAlreadyRunning is returned when a sync is requested while one is running.
 var ErrAlreadyRunning = errors.New("a sync is already running")
 
+// readiness is implemented by sources that need to be set up first.
+type readiness interface {
+	Ready() error
+}
+
+// Ready reports whether a sync can run at all, so the scheduler does not record
+// a failed run every interval while no Moodle connection exists.
+func (s *Service) Ready() error {
+	if source, ok := s.src.(readiness); ok {
+		return source.Ready()
+	}
+	return nil
+}
+
 type Service struct {
 	db    *sql.DB
 	src   moodle.Source
@@ -164,7 +178,9 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 		existing, isKnown := byURL[rf.URL]
 		if isKnown {
 			seen[existing.ID] = true
-			if existing.MoodleModified == rf.Modified {
+			// Moodle does not always report a timestamp; without one the file is
+			// downloaded again and compared by hash.
+			if rf.Modified != 0 && existing.MoodleModified == rf.Modified {
 				if err := store.TouchFile(s.db, existing.ID); err != nil {
 					return err
 				}

@@ -31,17 +31,18 @@ backend/
     api/                REST endpoints
     mcp/                MCP server and its tools
     web/                server rendered frontend
-  libs/nicht-libs/      the external Moodle library (git submodule)
+  libs/                 local clones of external libs, git ignored
 frontend/
   views/                Fiber html templates
   static/               stylesheet and keyboard navigation
 ```
 
-The Moodle library lives in `backend/libs` as a submodule and is wired in via a
-`replace` directive, so clone with:
+The Moodle library is an ordinary module dependency
+(`github.com/OfflineBot/nicht-libs/moodle` in `backend/go.mod`), so a plain
+clone builds:
 
 ```
-git clone --recurse-submodules https://github.com/OfflineBot/noodle
+git clone https://github.com/OfflineBot/noodle
 ```
 
 ## Run locally
@@ -52,8 +53,10 @@ cd backend && go run . -config config.json
 ```
 
 Open http://127.0.0.1:19080 and log in with `frontend_password`. Enter the Moodle
-email and password under Settings, then run a sync. With `moodle.mock` on, a sync
-fills two example modules instead and no credentials are needed.
+email and password under Settings; the first sync starts right away.
+
+For development without Moodle access, `"mock": true` in the config file (or
+`DS_MOODLE_MOCK=true`) serves two example modules instead.
 
 ## Run with Docker and Cloudflare
 
@@ -90,7 +93,7 @@ environment variable:
 | `sync_interval_minutes` | `DS_SYNC_INTERVAL_MINUTES` | `30` |
 | `log_level` | `DS_LOG_LEVEL` | `info` |
 | `moodle.base_url` | `DS_MOODLE_BASE_URL` | – (only prefills the settings form) |
-| `moodle.mock` | `DS_MOODLE_MOCK` | `true` |
+| `moodle.mock` | `DS_MOODLE_MOCK` | `false` (development switch) |
 
 The sync interval can also be changed at runtime on the settings page or via the
 API; that value is stored in the database and wins over the configuration.
@@ -145,7 +148,8 @@ tools, the write token gets all of them.
 | `list_modules` | read | all modules with counts |
 | `get_module` | read | description plus item count per area |
 | `list_files` | read | files of a module, optionally one area |
-| `get_file_text` | read | the text extracted from a file |
+| `get_file` | read | one file's metadata and its source originals |
+| `get_file_text` | read | the text of a file: markdown, or text extracted from an original |
 | `search` | read | full text search |
 | `update_module_description` | write | replace the markdown description |
 | `write_markdown_file` | write | write a summary, flashcard set, exercise, learning path …; same title overwrites |
@@ -155,12 +159,18 @@ Agents cannot write the original area; that is the sync's alone. Files written
 over MCP are marked as AI generated and keep the agent name, their version and
 their source originals as provenance.
 
-Claude Code, for example, connects with:
+The server sends its own instructions on connect, so a client knows the areas and
+the workflow without being told. Claude Code connects with:
 
 ```
 claude mcp add --transport http noodle https://<host>/mcp \
   --header "Authorization: Bearer <write-token>"
 ```
+
+Locally that is `http://127.0.0.1:19080/mcp`. Use the read token for a client that
+should only read. If the hostname sits behind Cloudflare Access, exclude `/mcp`
+from it or give the client a service token, otherwise the agent is sent to a
+login page.
 
 Learning progress is deliberately not tracked; quizzes and exercise questions are
 stored as markdown files and used in conversation.
@@ -219,6 +229,9 @@ as the sync section describes.
   derived from it are dropped; a file removed in Moodle is deleted locally for
   good. There is no archive and no history of originals.
 - Own files and module descriptions are never touched by the sync.
+- A course that disappears from Moodle keeps its module, so the notes and uploads
+  that belong to it survive.
+- The scheduler skips its run while no Moodle connection is set up.
 - A manual sync starts in the background and the frontend shows the current step
   while Moodle is being read, which takes a while on a real instance.
 
