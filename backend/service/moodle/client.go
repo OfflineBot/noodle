@@ -1,58 +1,93 @@
 package moodle
 
 import (
+	"errors"
 	"io"
 
 	lib "github.com/OfflineBot/nicht-libs/moodle"
 )
 
-// Client is the Source backed by the external Moodle library.
+// Client is the Source backed by the external Moodle library. It takes its
+// credentials from the Account the user set up in the frontend.
 type Client struct {
-	baseURL string
-	token   string
+	account *Account
 }
 
-func NewClient(baseURL, token string) *Client {
-	return &Client{baseURL: baseURL, token: token}
+func NewClient(account *Account) *Client {
+	return &Client{account: account}
+}
+
+// call runs a library call with the current token and retries once with a fresh
+// token when Moodle rejects the stored one.
+func (c *Client) call(fn func(baseURL, token string) error) error {
+	baseURL, token, err := c.account.session()
+	if err != nil {
+		return err
+	}
+	if err := fn(baseURL, token); err == nil || !errors.Is(err, lib.ErrAuthFailed) {
+		return err
+	}
+
+	baseURL, token, err = c.account.refresh()
+	if err != nil {
+		return err
+	}
+	return fn(baseURL, token)
 }
 
 func (c *Client) Courses() ([]Course, error) {
-	raw, err := lib.GetCourses(c.baseURL, c.token)
-	if err != nil {
-		return nil, err
-	}
-	courses := make([]Course, 0, len(raw))
-	for _, r := range raw {
-		courses = append(courses, Course{
-			ID:        r.ID,
-			Name:      r.Fullname,
-			Shortname: r.Shortname,
-			Semester:  r.Semester,
-		})
-	}
-	return courses, nil
+	var courses []Course
+	err := c.call(func(baseURL, token string) error {
+		raw, err := lib.GetCourses(baseURL, token)
+		if err != nil {
+			return err
+		}
+		courses = courses[:0]
+		for _, r := range raw {
+			courses = append(courses, Course{
+				ID:        r.ID,
+				Name:      r.Fullname,
+				Shortname: r.Shortname,
+				Semester:  r.Semester,
+			})
+		}
+		return nil
+	})
+	return courses, err
 }
 
 func (c *Client) Files(courseID int) ([]File, error) {
-	raw, err := lib.GetCourseFiles(c.baseURL, c.token, courseID)
-	if err != nil {
-		return nil, err
-	}
-	files := make([]File, 0, len(raw))
-	for _, r := range raw {
-		files = append(files, File{
-			Name:     r.Filename,
-			URL:      r.Fileurl,
-			Mime:     r.Mimetype,
-			Size:     int64(r.Filesize),
-			Modified: r.TimeModified,
-		})
-	}
-	return files, nil
+	var files []File
+	err := c.call(func(baseURL, token string) error {
+		raw, err := lib.GetCourseFiles(baseURL, token, courseID)
+		if err != nil {
+			return err
+		}
+		files = files[:0]
+		for _, r := range raw {
+			files = append(files, File{
+				Name:     r.Filename,
+				URL:      r.Fileurl,
+				Mime:     r.Mimetype,
+				Size:     int64(r.Filesize),
+				Modified: r.TimeModified,
+			})
+		}
+		return nil
+	})
+	return files, err
 }
 
 func (c *Client) Download(f File) (io.ReadCloser, error) {
-	body, _, err := lib.DownloadFile(c.token, f.URL)
+	var body io.ReadCloser
+	err := c.call(func(_, token string) error {
+		stream, _, err := lib.DownloadFile(token, f.URL)
+		if err != nil {
+			return err
+		}
+		body = stream
+		return nil
+	})
 	return body, err
 }
 

@@ -307,3 +307,30 @@ form.inline {
 body.plain {
     display: block;
 }
+
+.ghost-link {
+    background: var(--surface0);
+    border: 1px solid var(--surface1);
+    border-radius: 6px;
+    color: var(--text);
+    padding: .35rem .5rem;
+}
+
+.ghost-link:hover {
+    background: var(--surface1);
+    text-decoration: none;
+}
+
+.card input,
+.card select,
+.card textarea {
+    margin-top: .4rem;
+    width: 100%;
+}
+
+.card .row input,
+.card .row select,
+.card .row button {
+    margin-top: 0;
+    width: auto;
+}

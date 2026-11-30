@@ -1,12 +1,16 @@
-// Package content writes the prepared and the user's own areas of a module.
-// The original area is written by the sync only.
+// Package content writes the files of the writable module areas: markdown files
+// the user or an agent creates, and uploads. The original area is written by the
+// sync only.
 package content
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
+	"unicode"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
 	"github.com/OfflineBot/noodle/backend/service/extract"
@@ -23,7 +27,7 @@ func New(db *sql.DB, files *filestore.Store) *Service {
 	return &Service{db: db, files: files}
 }
 
-type Input struct {
+type Markdown struct {
 	ModuleID    int
 	Area        string
 	Kind        string
@@ -34,102 +38,149 @@ type Input struct {
 	SourceFiles []int
 }
 
-func (s *Service) Create(in Input) (int, error) {
+// WriteMarkdown stores a markdown file in an area. A file of the same title is
+// overwritten and its version counts up.
+func (s *Service) WriteMarkdown(in Markdown) (int, error) {
 	area, err := s.check(in.ModuleID, in.Area, in.Kind)
 	if err != nil {
 		return 0, err
 	}
-	if strings.TrimSpace(in.Title) == "" {
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
 		return 0, fmt.Errorf("title must not be empty")
 	}
-	return store.CreateContent(s.db, store.Content{
+
+	name := slug(title) + ".md"
+	saved, err := s.files.Save(in.ModuleID, area.Key(), name, strings.NewReader(in.BodyMD))
+	if err != nil {
+		return 0, err
+	}
+
+	row := store.File{
 		ModuleID:    in.ModuleID,
+		Source:      "own",
 		Area:        area.Key(),
 		Kind:        in.Kind,
-		Title:       in.Title,
-		BodyMD:      in.BodyMD,
+		Filename:    name,
+		RelPath:     saved.RelPath,
+		Mime:        "text/markdown",
+		DocType:     "markdown",
+		Size:        saved.Size,
+		SHA256:      saved.SHA256,
+		Title:       title,
 		IsAI:        in.IsAI,
 		GeneratedBy: in.GeneratedBy,
 		SourceFiles: in.SourceFiles,
-	})
+	}
+
+	fileID := 0
+	existing, err := store.FindFileByPath(s.db, saved.RelPath)
+	switch {
+	case err == nil:
+		fileID = existing.ID
+		if err := store.UpdateAreaFile(s.db, fileID, row); err != nil {
+			return 0, err
+		}
+	case errors.Is(err, store.ErrNotFound):
+		fileID, err = store.InsertFile(s.db, row)
+		if err != nil {
+			return 0, err
+		}
+	default:
+		return 0, err
+	}
+
+	if err := store.SetExtraction(s.db, fileID, in.BodyMD, "markdown"); err != nil {
+		return 0, err
+	}
+	return fileID, nil
 }
 
-func (s *Service) Update(id int, title, bodyMD, generatedBy string, sourceFiles []int) error {
-	existing, err := store.GetContent(s.db, id)
-	if err != nil {
-		return err
-	}
-	if _, err := areas.Writable(existing.Area); err != nil {
-		return err
-	}
-	if strings.TrimSpace(title) == "" {
-		title = existing.Title
-	}
-	return store.UpdateContent(s.db, id, title, bodyMD, generatedBy, sourceFiles)
-}
-
-func (s *Service) Delete(id int) error {
-	existing, err := store.GetContent(s.db, id)
-	if err != nil {
-		return err
-	}
-	if _, err := areas.Writable(existing.Area); err != nil {
-		return err
-	}
-	return store.DeleteContent(s.db, id)
-}
-
-// Upload stores a file of the user's own areas and extracts its text.
+// Upload stores a file in a writable area and extracts its text.
 func (s *Service) Upload(moduleID int, areaKey, kind, filename, mime string, r io.Reader) (int, error) {
 	area, err := s.check(moduleID, areaKey, kind)
 	if err != nil {
 		return 0, err
 	}
 	if !area.AllowsFiles() {
-		return 0, fmt.Errorf("area %q does not take files", area.Key())
+		return 0, fmt.Errorf("area %q does not take uploads", area.Key())
 	}
 
 	saved, err := s.files.Save(moduleID, area.Key(), filename, r)
 	if err != nil {
 		return 0, err
 	}
-	fileID, err := store.InsertFile(s.db, store.File{
-		ModuleID: moduleID,
-		Source:   "own",
-		Area:     area.Key(),
-		Kind:     kind,
-		Filename: filename,
-		RelPath:  saved.RelPath,
-		Mime:     mime,
-		DocType:  docType(mime),
-		Size:     saved.Size,
-		SHA256:   saved.SHA256,
-	})
-	if err != nil {
-		s.files.Remove(saved.RelPath)
+	row := store.File{
+		ModuleID:    moduleID,
+		Source:      "own",
+		Area:        area.Key(),
+		Kind:        kind,
+		Filename:    filename,
+		RelPath:     saved.RelPath,
+		Mime:        mime,
+		DocType:     docType(mime, filename),
+		Size:        saved.Size,
+		SHA256:      saved.SHA256,
+		Title:       filename,
+		GeneratedBy: "user",
+	}
+
+	fileID := 0
+	existing, err := store.FindFileByPath(s.db, saved.RelPath)
+	switch {
+	case err == nil:
+		fileID = existing.ID
+		if err := store.UpdateAreaFile(s.db, fileID, row); err != nil {
+			return 0, err
+		}
+	case errors.Is(err, store.ErrNotFound):
+		fileID, err = store.InsertFile(s.db, row)
+		if err != nil {
+			s.files.Remove(saved.RelPath)
+			return 0, err
+		}
+	default:
 		return 0, err
 	}
 
-	path, err := s.files.Path(saved.RelPath)
-	if err == nil {
+	if path, err := s.files.Path(saved.RelPath); err == nil {
 		extract.Store(s.db, fileID, path, mime, filename)
 	}
 	return fileID, nil
 }
 
-// DeleteFile removes an uploaded file of the user's own areas.
-func (s *Service) DeleteFile(id int) error {
-	file, err := store.GetFile(s.db, id)
+// Delete removes a file of a writable area; originals belong to the sync.
+func (s *Service) Delete(fileID int) error {
+	file, err := store.GetFile(s.db, fileID)
 	if err != nil {
 		return err
 	}
-	if file.Source != "own" {
-		return fmt.Errorf("file %d belongs to the sync", id)
+	if _, err := areas.Writable(file.Area); err != nil {
+		return err
 	}
 	if err := s.files.Remove(file.RelPath); err != nil {
 		return err
 	}
-	return store.DeleteFile(s.db, id)
+	return store.DeleteFile(s.db, fileID)
+}
+
+// Body returns the text of a file, for the markdown editor.
+func (s *Service) Body(fileID int) (string, error) {
+	file, err := store.GetFile(s.db, fileID)
+	if err != nil {
+		return "", err
+	}
+	handle, err := s.files.Open(file.RelPath)
+	if err != nil {
+		return "", err
+	}
+	defer handle.Close()
+
+	raw, err := io.ReadAll(handle)
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", file.Filename, err)
+	}
+	return string(raw), nil
 }
 
 func (s *Service) check(moduleID int, areaKey, kind string) (areas.Area, error) {
@@ -146,12 +197,42 @@ func (s *Service) check(moduleID int, areaKey, kind string) (areas.Area, error) 
 	return area, nil
 }
 
-func docType(mime string) string {
+// slug turns a title into a file name that survives any file system.
+func slug(title string) string {
+	lowered := strings.ToLower(strings.TrimSpace(title))
+	mapped := strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			return r
+		case r == '-' || r == '_':
+			return r
+		default:
+			return '-'
+		}
+	}, lowered)
+	trimmed := strings.Trim(collapse(mapped), "-")
+	if trimmed == "" {
+		return "untitled"
+	}
+	return trimmed
+}
+
+func collapse(value string) string {
+	for strings.Contains(value, "--") {
+		value = strings.ReplaceAll(value, "--", "-")
+	}
+	return value
+}
+
+func docType(mime, filename string) string {
+	name := strings.ToLower(filepath.Ext(filename))
 	switch {
-	case strings.Contains(mime, "pdf"):
+	case strings.Contains(mime, "pdf") || name == ".pdf":
 		return "pdf"
 	case strings.HasPrefix(mime, "image/"):
 		return "image"
+	case name == ".md" || mime == "text/markdown":
+		return "markdown"
 	case strings.HasPrefix(mime, "text/"):
 		return "text"
 	default:

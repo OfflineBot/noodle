@@ -10,17 +10,19 @@ import (
 
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
 	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
 type Handler struct {
-	DB *sql.DB
+	DB      *sql.DB
+	Files   *filestore.Store
+	Content *content.Service
+	Sync    *syncsvc.Service
+	Account *moodle.Account
 	// DefaultInterval is the sync interval from the configuration file.
 	DefaultInterval time.Duration
-	Files           *filestore.Store
-	Content         *content.Service
-	Sync            *syncsvc.Service
 }
 
 func Register(r fiber.Router, h *Handler) {
@@ -32,22 +34,21 @@ func Register(r fiber.Router, h *Handler) {
 
 	r.Get("/modules/:id/files", h.listFiles)
 	r.Post("/modules/:id/files", h.uploadFile)
+	r.Post("/modules/:id/markdown", h.writeMarkdown)
 	r.Get("/files/:id", h.getFile)
 	r.Get("/files/:id/raw", h.rawFile)
 	r.Get("/files/:id/text", h.fileText)
 	r.Delete("/files/:id", h.deleteFile)
-
-	r.Get("/modules/:id/contents", h.listContents)
-	r.Post("/modules/:id/contents", h.createContent)
-	r.Get("/contents/:id", h.getContent)
-	r.Put("/contents/:id", h.updateContent)
-	r.Delete("/contents/:id", h.deleteContent)
 
 	r.Get("/search", h.search)
 
 	r.Get("/sync", h.syncStatus)
 	r.Post("/sync", h.runSync)
 	r.Put("/sync/interval", h.setInterval)
+
+	r.Get("/moodle", h.moodleStatus)
+	r.Put("/moodle", h.saveMoodle)
+	r.Delete("/moodle", h.clearMoodle)
 }
 
 // fail maps service errors onto HTTP status codes.

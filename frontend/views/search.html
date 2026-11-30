@@ -5,13 +5,13 @@
 
 {{if .Hits}}
 <table>
-    <thead><tr><th>Module</th><th>Area</th><th>Title</th><th>Match</th></tr></thead>
+    <thead><tr><th>Module</th><th>Area</th><th>File</th><th>Match</th></tr></thead>
     <tbody>
     {{range .Hits}}
     <tr>
         <td><a href="/modules/{{.ModuleID}}?area={{.Area}}">#{{.ModuleID}}</a></td>
         <td><span class="badge">{{.Area}}</span></td>
-        <td>{{.Title}}</td>
+        <td><a href="/files/{{.FileID}}/text">{{.Filename}}</a></td>
         <td class="muted">{{.Snippet}}</td>
     </tr>
     {{end}}

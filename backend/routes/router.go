@@ -16,6 +16,7 @@ import (
 	"github.com/OfflineBot/noodle/backend/routes/web"
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
 	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 )
 
@@ -26,6 +27,7 @@ type Deps struct {
 	Files   *filestore.Store
 	Content *content.Service
 	Sync    *syncsvc.Service
+	Account *moodle.Account
 }
 
 func Register(app *fiber.App, d Deps) {
@@ -43,6 +45,7 @@ func Register(app *fiber.App, d Deps) {
 		Files:           d.Files,
 		Content:         d.Content,
 		Sync:            d.Sync,
+		Account:         d.Account,
 		DefaultInterval: d.Cfg.SyncInterval,
 	})
 
@@ -59,6 +62,9 @@ func Register(app *fiber.App, d Deps) {
 		Files:           d.Files,
 		Content:         d.Content,
 		Sync:            d.Sync,
+		Account:         d.Account,
+		MoodleBaseURL:   d.Cfg.Moodle.BaseURL,
+		MoodleMock:      d.Cfg.Moodle.Mock,
 		DefaultInterval: d.Cfg.SyncInterval,
 	})
 }

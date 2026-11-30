@@ -1,0 +1,16 @@
+<header class="top">
+    <h1>{{if .File.Title}}{{.File.Title}}{{else}}{{.File.Filename}}{{end}}</h1>
+    <div class="row">
+        <span class="muted">{{.File.Area}}{{if .File.Kind}} · {{.File.Kind}}{{end}} · v{{.File.Version}}</span>
+        <a href="/modules/{{.File.ModuleID}}?area={{.File.Area}}">Cancel</a>
+    </div>
+</header>
+
+<form method="post" action="/files/{{.File.ID}}" class="split">
+    <input type="hidden" name="return_to" value="/files/{{.File.ID}}/text">
+    <div>
+        <textarea name="body" data-preview autofocus>{{.Body}}</textarea>
+        <button>Save</button>
+    </div>
+    <div class="card prose" data-preview-target>{{.Rendered}}</div>
+</form>

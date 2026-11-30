@@ -28,34 +28,42 @@
     {{end}}
 </div>
 
-{{if .Area.AllowsFiles}}
 <table>
-    <thead><tr><th>File</th><th>Type</th><th>Size</th><th>Text</th><th></th></tr></thead>
+    <thead><tr><th>File</th><th>Kind</th><th>Type</th><th>Size</th><th>v</th><th></th></tr></thead>
     <tbody>
     {{range .Files}}
     <tr>
-        <td><a href="/files/{{.ID}}/raw" target="_blank">{{.Filename}}</a>{{if .Kind}} <span class="badge">{{.Kind}}</span>{{end}}</td>
+        <td>
+            {{if .HasText}}<a href="/files/{{.ID}}/text">{{if .Title}}{{.Title}}{{else}}{{.Filename}}{{end}}</a>
+            {{else}}<a href="/files/{{.ID}}/raw" target="_blank">{{.Filename}}</a>{{end}}
+            {{if .IsAI}}<span class="badge ai">AI</span>{{end}}
+            {{if .GeneratedBy}}<span class="muted">{{.GeneratedBy}}</span>{{end}}
+        </td>
+        <td>{{if .Kind}}<span class="badge">{{.Kind}}</span>{{end}}</td>
         <td>{{.DocType}}</td>
         <td>{{size .Size}}</td>
-        <td>{{if .HasText}}<a href="/files/{{.ID}}/text">yes</a>{{else}}<span class="muted">–</span>{{end}}</td>
-        <td>{{if eq .Source "own"}}
+        <td>{{.Version}}</td>
+        <td class="row">
+            {{if eq .DocType "markdown"}}{{if not $.Area.ReadOnly}}<a href="/files/{{.ID}}/edit">edit</a>{{end}}{{end}}
+            <a href="/files/{{.ID}}/raw" target="_blank">raw</a>
+            {{if not $.Area.ReadOnly}}
             <form method="post" action="/files/{{.ID}}/delete">
                 <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">
                 <button class="ghost">delete</button>
             </form>
-        {{end}}</td>
+            {{end}}
+        </td>
     </tr>
     {{else}}
-    <tr><td colspan="5" class="muted">No files.</td></tr>
+    <tr><td colspan="6" class="muted">No files.</td></tr>
     {{end}}
     </tbody>
 </table>
-{{end}}
 
 {{if not .Area.ReadOnly}}
 <div class="cards" style="margin-top:1rem">
-    <form method="post" action="/modules/{{.Module.ID}}/contents" class="card">
-        <h3>New entry</h3>
+    <form method="post" action="/modules/{{.Module.ID}}/markdown" class="card">
+        <h3>New markdown file</h3>
         <input type="hidden" name="area" value="{{.Area.Key}}">
         <input type="hidden" name="return_to" value="/modules/{{.Module.ID}}?area={{.Area.Key}}">
         <div class="row">
@@ -70,7 +78,6 @@
         <button>Create</button>
     </form>
 
-    {{if .Area.AllowsFiles}}
     <form method="post" action="/modules/{{.Module.ID}}/upload" enctype="multipart/form-data" class="card">
         <h3>Upload file</h3>
         <input type="hidden" name="area" value="{{.Area.Key}}">
@@ -83,29 +90,5 @@
         </div>
         <button>Upload</button>
     </form>
-    {{end}}
-</div>
-{{end}}
-
-{{if .Contents}}
-<div class="cards" style="margin-top:1rem">
-    {{range .Contents}}
-    <div class="card">
-        <div class="row" style="justify-content:space-between">
-            <h3>{{.Title}}</h3>
-            <div class="row">
-                {{if .Kind}}<span class="badge">{{.Kind}}</span>{{end}}
-                {{if .IsAI}}<span class="badge ai">AI</span>{{end}}
-                <span class="badge">v{{.Version}}</span>
-            </div>
-        </div>
-        <div class="muted">{{.GeneratedBy}} · {{.UpdatedAt}}</div>
-        <div class="prose">{{md .BodyMD}}</div>
-        <form method="post" action="/contents/{{.ID}}/delete">
-            <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">
-            <button class="ghost">delete</button>
-        </form>
-    </div>
-    {{end}}
 </div>
 {{end}}

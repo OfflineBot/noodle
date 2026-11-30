@@ -101,9 +101,11 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 			skriptID = f.ID
 		}
 	}
-	derivedID, err := store.CreateContent(service.db, store.Content{
-		ModuleID: module.ID, Area: areas.AI, Title: "Zusammenfassung",
-		BodyMD: "alt", IsAI: true, GeneratedBy: "agent", SourceFiles: []int{skriptID},
+	derivedID, err := store.InsertFile(service.db, store.File{
+		ModuleID: module.ID, Source: "own", Area: areas.AI, Filename: "zusammenfassung.md",
+		RelPath: "derived/zusammenfassung.md", Mime: "text/markdown", DocType: "markdown",
+		SHA256: "derived", Title: "Zusammenfassung", IsAI: true, GeneratedBy: "agent",
+		SourceFiles: []int{skriptID},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -118,8 +120,8 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	if stats.Updated != 1 {
 		t.Fatalf("updated = %d, want 1", stats.Updated)
 	}
-	if _, err := store.GetContent(service.db, derivedID); err == nil {
-		t.Fatal("content derived from the changed original must be gone")
+	if _, err := store.GetFile(service.db, derivedID); err == nil {
+		t.Fatal("the file derived from the changed original must be gone")
 	}
 	text, err := store.GetExtraction(service.db, skriptID)
 	if err != nil {
@@ -157,8 +159,10 @@ func TestOwnContentSurvivesSync(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	noteID, err := store.CreateContent(service.db, store.Content{
-		ModuleID: 1, Area: areas.Own, Kind: areas.KindNote, Title: "Notiz", BodyMD: "wichtig",
+	noteID, err := store.InsertFile(service.db, store.File{
+		ModuleID: 1, Source: "own", Area: areas.Own, Kind: areas.KindNote,
+		Filename: "notiz.md", RelPath: "1/own/notiz.md", Mime: "text/markdown",
+		DocType: "markdown", SHA256: "note", Title: "Notiz", GeneratedBy: "user",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +170,7 @@ func TestOwnContentSurvivesSync(t *testing.T) {
 	if _, err := service.Run("manual"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.GetContent(service.db, noteID); err != nil {
-		t.Fatalf("own content must survive a sync: %v", err)
+	if _, err := store.GetFile(service.db, noteID); err != nil {
+		t.Fatalf("own files must survive a sync: %v", err)
 	}
 }

@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 
 	"github.com/gofiber/fiber/v2"
@@ -22,13 +23,14 @@ func (h *Handler) saveDescription(c *fiber.Ctx) error {
 	return back(c, fmt.Sprintf("/modules/%d", moduleID))
 }
 
-func (h *Handler) createContent(c *fiber.Ctx) error {
+// createMarkdown writes a new markdown file into an area.
+func (h *Handler) createMarkdown(c *fiber.Ctx) error {
 	moduleID, err := id(c)
 	if err != nil {
 		return err
 	}
 	area := c.FormValue("area", areas.Own)
-	if _, err := h.Content.Create(content.Input{
+	if _, err := h.Content.WriteMarkdown(content.Markdown{
 		ModuleID:    moduleID,
 		Area:        area,
 		Kind:        c.FormValue("kind"),
@@ -39,6 +41,30 @@ func (h *Handler) createContent(c *fiber.Ctx) error {
 		return fail(err)
 	}
 	return back(c, fmt.Sprintf("/modules/%d?area=%s", moduleID, area))
+}
+
+// saveFile stores the edited body of a markdown file under the same title.
+func (h *Handler) saveFile(c *fiber.Ctx) error {
+	fileID, err := id(c)
+	if err != nil {
+		return err
+	}
+	file, err := store.GetFile(h.DB, fileID)
+	if err != nil {
+		return fail(err)
+	}
+	if _, err := h.Content.WriteMarkdown(content.Markdown{
+		ModuleID:    file.ModuleID,
+		Area:        file.Area,
+		Kind:        file.Kind,
+		Title:       file.Title,
+		BodyMD:      c.FormValue("body"),
+		GeneratedBy: "user",
+		SourceFiles: file.SourceFiles,
+	}); err != nil {
+		return fail(err)
+	}
+	return back(c, fmt.Sprintf("/modules/%d?area=%s", file.ModuleID, file.Area))
 }
 
 func (h *Handler) upload(c *fiber.Ctx) error {
@@ -85,25 +111,15 @@ func (h *Handler) deleteFile(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := h.Content.DeleteFile(fileID); err != nil {
+	if err := h.Content.Delete(fileID); err != nil {
 		return fail(err)
 	}
 	return back(c, "/")
 }
 
-func (h *Handler) deleteContent(c *fiber.Ctx) error {
-	contentID, err := id(c)
-	if err != nil {
-		return err
-	}
-	if err := h.Content.Delete(contentID); err != nil {
-		return fail(err)
-	}
-	return back(c, "/")
-}
-
+// runSync starts the sync and returns at once; the page polls for its progress.
 func (h *Handler) runSync(c *fiber.Ctx) error {
-	if _, err := h.Sync.Run("manual"); err != nil {
+	if err := h.Sync.Start("manual"); err != nil {
 		return fail(err)
 	}
 	return back(c, "/")
@@ -117,5 +133,21 @@ func (h *Handler) setInterval(c *fiber.Ctx) error {
 	if err := h.Sync.SetInterval(minutes); err != nil {
 		return fail(err)
 	}
-	return back(c, "/")
+	return back(c, "/settings?saved=1")
+}
+
+// saveMoodle takes email and password once and keeps neither readable.
+func (h *Handler) saveMoodle(c *fiber.Ctx) error {
+	err := h.Account.Save(c.FormValue("base_url"), c.FormValue("email"), c.FormValue("password"))
+	if err != nil {
+		return c.Redirect("/settings?error="+url.QueryEscape(err.Error()), fiber.StatusSeeOther)
+	}
+	return c.Redirect("/settings?saved=1", fiber.StatusSeeOther)
+}
+
+func (h *Handler) disconnectMoodle(c *fiber.Ctx) error {
+	if err := h.Account.Clear(); err != nil {
+		return fail(err)
+	}
+	return c.Redirect("/settings", fiber.StatusSeeOther)
 }

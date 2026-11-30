@@ -1,0 +1,47 @@
+<header class="top">
+    <h1>Settings</h1>
+    {{if .Saved}}<span class="status ok">saved</span>{{end}}
+    {{if .Error}}<span class="status error">{{.Error}}</span>{{end}}
+</header>
+
+<div class="cards">
+    <form method="post" action="/settings/moodle" class="card">
+        <h3>Moodle connection</h3>
+        <div class="muted">
+            {{if .Moodle.Configured}}
+            {{.Moodle.Email}} ·
+            {{if .Moodle.Connected}}<span class="status ok">connected</span>{{else}}<span class="status error">no token</span>{{end}}
+            · {{.Moodle.UpdatedAt}}
+            {{if .Moodle.LastError}}<div class="status error">{{.Moodle.LastError}}</div>{{end}}
+            {{else}}
+            not configured
+            {{end}}
+            {{if .MoodleMock}}<div class="status running">mock source active (DS_MOODLE_MOCK)</div>{{end}}
+        </div>
+        <input name="base_url" value="{{.MoodleBaseURL}}" placeholder="https://moodle.example.de" required>
+        <input name="email" type="email" value="{{.Moodle.Email}}" placeholder="Email" required>
+        <input name="password" type="password" placeholder="{{if .Moodle.Configured}}Password (stored, not readable){{else}}Password{{end}}" required>
+        <div class="row">
+            <button>Save &amp; connect</button>
+            <span class="muted">The password is stored encrypted and never shown again.</span>
+        </div>
+    </form>
+
+    <form method="post" action="/settings/interval" class="card">
+        <h3>Scheduler</h3>
+        <div class="muted">Automatic sync interval</div>
+        <div class="row">
+            <input type="number" name="minutes" min="1" value="{{.Sync.Interval}}" style="width:6rem">
+            <span class="muted">minutes</span>
+            <button>Save</button>
+        </div>
+    </form>
+
+    {{if .Moodle.Configured}}
+    <form method="post" action="/settings/moodle/disconnect" class="card">
+        <h3>Disconnect</h3>
+        <div class="muted">Removes email, password and token.</div>
+        <button class="ghost">Disconnect Moodle</button>
+    </form>
+    {{end}}
+</div>

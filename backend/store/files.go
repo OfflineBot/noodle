@@ -20,22 +20,30 @@ type File struct {
 	SHA256         string `json:"sha256"`
 	MoodleURL      string `json:"moodle_url"`
 	MoodleModified int64  `json:"moodle_modified"`
+	Title          string `json:"title"`
+	Version        int    `json:"version"`
+	IsAI           bool   `json:"is_ai"`
+	GeneratedBy    string `json:"generated_by"`
 	HasText        bool   `json:"has_text"`
+	SourceFiles    []int  `json:"source_files,omitempty"`
 }
 
 const fileColumns = `f.id, f.module_id, f.source, f.area, f.kind, f.filename, f.rel_path, f.mime,
 	f.doc_type, f.size, f.sha256, f.moodle_url, f.moodle_modified,
+	f.title, f.version, f.is_ai, f.generated_by,
 	EXISTS (SELECT 1 FROM extractions e WHERE e.file_id = f.id)`
 
 func scanFile(row interface{ Scan(...any) error }) (File, error) {
 	var f File
 	err := row.Scan(&f.ID, &f.ModuleID, &f.Source, &f.Area, &f.Kind, &f.Filename, &f.RelPath,
-		&f.Mime, &f.DocType, &f.Size, &f.SHA256, &f.MoodleURL, &f.MoodleModified, &f.HasText)
+		&f.Mime, &f.DocType, &f.Size, &f.SHA256, &f.MoodleURL, &f.MoodleModified,
+		&f.Title, &f.Version, &f.IsAI, &f.GeneratedBy, &f.HasText)
 	return f, err
 }
 
 func queryFiles(db *sql.DB, where string, args ...any) ([]File, error) {
-	rows, err := db.Query(`SELECT `+fileColumns+` FROM files f WHERE `+where+` ORDER BY f.filename`, args...)
+	rows, err := db.Query(`SELECT `+fileColumns+` FROM files f WHERE `+where+
+		` ORDER BY f.area, f.kind, f.filename`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query files: %w", err)
 	}
@@ -71,20 +79,116 @@ func GetFile(db *sql.DB, id int) (File, error) {
 	if err != nil {
 		return f, fmt.Errorf("get file %d: %w", id, err)
 	}
-	return f, nil
+	f.SourceFiles, err = FileSources(db, id)
+	return f, err
 }
 
 func InsertFile(db *sql.DB, f File) (int, error) {
 	res, err := db.Exec(`INSERT INTO files
-		(module_id, source, area, kind, filename, rel_path, mime, doc_type, size, sha256, moodle_url, moodle_modified)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(module_id, source, area, kind, filename, rel_path, mime, doc_type, size, sha256,
+		 moodle_url, moodle_modified, title, is_ai, generated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		f.ModuleID, f.Source, f.Area, f.Kind, f.Filename, f.RelPath, f.Mime, f.DocType,
-		f.Size, f.SHA256, f.MoodleURL, f.MoodleModified)
+		f.Size, f.SHA256, f.MoodleURL, f.MoodleModified, f.Title, f.IsAI, f.GeneratedBy)
 	if err != nil {
 		return 0, fmt.Errorf("insert file %q: %w", f.Filename, err)
 	}
 	id, err := res.LastInsertId()
-	return int(id), err
+	if err != nil {
+		return 0, err
+	}
+	if err := SetFileSources(db, int(id), f.SourceFiles); err != nil {
+		return 0, err
+	}
+	return int(id), nil
+}
+
+// FindFileByPath looks a file up by its stored path, which is unique.
+func FindFileByPath(db *sql.DB, relPath string) (File, error) {
+	f, err := scanFile(db.QueryRow(`SELECT `+fileColumns+` FROM files f WHERE f.rel_path = ?`, relPath))
+	if errors.Is(err, sql.ErrNoRows) {
+		return f, ErrNotFound
+	}
+	if err != nil {
+		return f, fmt.Errorf("find file %q: %w", relPath, err)
+	}
+	return f, nil
+}
+
+// UpdateAreaFile overwrites a file of a writable area and counts up its version.
+func UpdateAreaFile(db *sql.DB, id int, f File) error {
+	_, err := db.Exec(`UPDATE files SET filename = ?, mime = ?, doc_type = ?, size = ?, sha256 = ?,
+		title = ?, kind = ?, is_ai = ?, generated_by = ?, version = version + 1,
+		updated_at = datetime('now'), last_seen_at = datetime('now') WHERE id = ?`,
+		f.Filename, f.Mime, f.DocType, f.Size, f.SHA256, f.Title, f.Kind, f.IsAI, f.GeneratedBy, id)
+	if err != nil {
+		return fmt.Errorf("update file %d: %w", id, err)
+	}
+	return SetFileSources(db, id, f.SourceFiles)
+}
+
+func SetFileSources(db *sql.DB, fileID int, sourceIDs []int) error {
+	if sourceIDs == nil {
+		return nil
+	}
+	if _, err := db.Exec(`DELETE FROM file_sources WHERE file_id = ?`, fileID); err != nil {
+		return fmt.Errorf("clear sources of file %d: %w", fileID, err)
+	}
+	for _, sourceID := range sourceIDs {
+		if _, err := db.Exec(`INSERT OR IGNORE INTO file_sources (file_id, source_file_id) VALUES (?, ?)`,
+			fileID, sourceID); err != nil {
+			return fmt.Errorf("link file %d to source %d: %w", fileID, sourceID, err)
+		}
+	}
+	return nil
+}
+
+func FileSources(db *sql.DB, fileID int) ([]int, error) {
+	rows, err := db.Query(`SELECT source_file_id FROM file_sources WHERE file_id = ? ORDER BY source_file_id`, fileID)
+	if err != nil {
+		return nil, fmt.Errorf("list sources of file %d: %w", fileID, err)
+	}
+	defer rows.Close()
+
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan file source: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// DeleteDerivedFiles drops the files derived from an original, used when that
+// original changes or disappears.
+func DeleteDerivedFiles(db *sql.DB, sourceFileID int) ([]string, error) {
+	rows, err := db.Query(`SELECT f.rel_path FROM files f
+		JOIN file_sources s ON s.file_id = f.id
+		WHERE s.source_file_id = ? AND f.id != ?`, sourceFileID, sourceFileID)
+	if err != nil {
+		return nil, fmt.Errorf("list derived files of %d: %w", sourceFileID, err)
+	}
+	defer rows.Close()
+
+	var paths []string
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, fmt.Errorf("scan derived file: %w", err)
+		}
+		paths = append(paths, path)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(`DELETE FROM files WHERE id IN
+		(SELECT file_id FROM file_sources WHERE source_file_id = ?) AND id != ?`,
+		sourceFileID, sourceFileID); err != nil {
+		return nil, fmt.Errorf("delete derived files of %d: %w", sourceFileID, err)
+	}
+	return paths, nil
 }
 
 // ReplaceFile updates a changed original in place; the old version is not kept.

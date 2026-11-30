@@ -36,3 +36,17 @@ if (editor && preview) {
         }, 250);
     });
 }
+
+// While Moodle is read the sidebar shows the current step; reload once it is done.
+const statusBox = document.querySelector('[data-sync-status]');
+if (statusBox) {
+    let wasRunning = statusBox.querySelector('[data-sync]')?.dataset.sync === 'running';
+    setInterval(async () => {
+        const response = await fetch('/sync/status');
+        if (!response.ok) return;
+        statusBox.innerHTML = await response.text();
+        const running = statusBox.querySelector('[data-sync]')?.dataset.sync === 'running';
+        if (wasRunning && !running) location.reload();
+        wasRunning = running;
+    }, 2000);
+}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,26 +14,17 @@
     </form>
     <ul>
         {{range .Modules}}
-        <li><a class="{{if eq $.Path (printf "/modules/%d" .ID)}}active{{end}}" href="/modules/{{.ID}}">{{.Name}}<span>{{.FileCount}}/{{.ContentCount}}</span></a></li>
+        <li><a class="{{if eq $.Path (printf "/modules/%d" .ID)}}active{{end}}" href="/modules/{{.ID}}">{{.Name}}<span>{{.FileCount}}/{{.PreparedCount}}</span></a></li>
         {{end}}
     </ul>
     <div class="row" style="margin-top:auto">
         <form action="/sync" method="post">
-            <button data-key="s" {{if .Running}}disabled{{end}}>Sync</button>
+            <button data-key="s" {{if .Sync.Running}}disabled{{end}}>Sync</button>
         </form>
+        <a class="ghost-link" data-key="," href="/settings">Settings</a>
         <form action="/logout" method="post"><button class="ghost">Logout</button></form>
     </div>
-    <div class="muted">
-        {{if .Running}}<span class="status running">running …</span>
-        {{else if .LastRun}}<span class="status {{.LastRun.Status}}">{{.LastRun.Status}}</span>
-        {{.LastRun.StartedAt}} · +{{.LastRun.Added}} ~{{.LastRun.Updated}} −{{.LastRun.Deleted}}
-        {{if .LastRun.Message}}<div class="status error">{{.LastRun.Message}}</div>{{end}}
-        {{else}}no sync yet{{end}}
-    </div>
-    <form action="/settings/interval" method="post" class="row">
-        <input type="number" name="minutes" min="1" value="{{.Interval}}" style="width:5rem">
-        <button class="ghost">min</button>
-    </form>
+    <div data-sync-status>{{template "fragments/sync" .}}</div>
 </nav>
 <main>
 {{embed}}

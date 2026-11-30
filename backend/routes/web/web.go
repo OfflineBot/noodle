@@ -10,6 +10,7 @@ import (
 
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
 	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 	"github.com/OfflineBot/noodle/backend/store"
 )
@@ -19,27 +20,36 @@ type Handler struct {
 	Files           *filestore.Store
 	Content         *content.Service
 	Sync            *syncsvc.Service
+	Account         *moodle.Account
+	MoodleBaseURL   string
+	MoodleMock      bool
 	DefaultInterval time.Duration
 }
 
-// Register mounts the pages that need a session; login lives in RegisterPublic.
+// Register mounts the pages that need a session; login lives in the router.
 func Register(r fiber.Router, h *Handler) {
 	r.Get("/", h.index)
 	r.Get("/search", h.search)
-	r.Post("/sync", h.runSync)
+
+	r.Get("/settings", h.settings)
 	r.Post("/settings/interval", h.setInterval)
+	r.Post("/settings/moodle", h.saveMoodle)
+	r.Post("/settings/moodle/disconnect", h.disconnectMoodle)
+
+	r.Get("/sync/status", h.syncStatus)
+	r.Post("/sync", h.runSync)
+	r.Post("/preview", h.preview)
 
 	r.Get("/modules/:id", h.module)
 	r.Post("/modules/:id/description", h.saveDescription)
-	r.Post("/modules/:id/contents", h.createContent)
+	r.Post("/modules/:id/markdown", h.createMarkdown)
 	r.Post("/modules/:id/upload", h.upload)
-
-	r.Post("/preview", h.preview)
 
 	r.Get("/files/:id/raw", h.rawFile)
 	r.Get("/files/:id/text", h.fileText)
+	r.Get("/files/:id/edit", h.editFile)
+	r.Post("/files/:id", h.saveFile)
 	r.Post("/files/:id/delete", h.deleteFile)
-	r.Post("/contents/:id/delete", h.deleteContent)
 }
 
 func id(c *fiber.Ctx) (int, error) {

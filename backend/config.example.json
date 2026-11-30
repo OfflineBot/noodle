@@ -9,7 +9,6 @@
   "log_level": "info",
   "moodle": {
     "base_url": "https://moodle.dhbw-stuttgart.de",
-    "token": "",
-    "mock": true
+    "mock": false
   }
 }

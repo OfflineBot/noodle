@@ -1,10 +1,15 @@
 <header class="top">
-    <h1>{{.File.Filename}}</h1>
+    <h1>{{if .File.Title}}{{.File.Title}}{{else}}{{.File.Filename}}{{end}}</h1>
     <div class="row">
-        <span class="muted">{{.File.DocType}} · {{size .File.Size}}</span>
-        <a href="/files/{{.File.ID}}/raw" target="_blank">Original</a>
-        <a href="/modules/{{.File.ModuleID}}?area={{.File.Area}}">Module</a>
+        <span class="muted">{{.File.DocType}} · {{size .File.Size}} · v{{.File.Version}}{{if .File.IsAI}} · AI{{end}}</span>
+        {{if .IsMarkdown}}<a href="/files/{{.File.ID}}/edit">edit</a>{{end}}
+        <a href="/files/{{.File.ID}}/raw" target="_blank">raw</a>
+        <a href="/modules/{{.File.ModuleID}}?area={{.File.Area}}">module</a>
     </div>
 </header>
 
+{{if .IsMarkdown}}
+<div class="card prose">{{.Rendered}}</div>
+{{else}}
 <pre class="card" style="white-space:pre-wrap">{{.Text}}</pre>
+{{end}}
