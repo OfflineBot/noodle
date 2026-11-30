@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/adaptor"
 	"github.com/gofiber/fiber/v2/middleware/limiter"
 
 	"github.com/OfflineBot/noodle/backend/config"
 	"github.com/OfflineBot/noodle/backend/routes/api"
+	"github.com/OfflineBot/noodle/backend/routes/mcp"
 	"github.com/OfflineBot/noodle/backend/routes/web"
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
@@ -19,6 +21,7 @@ import (
 
 type Deps struct {
 	Cfg     config.Config
+	Version string
 	DB      *sql.DB
 	Files   *filestore.Store
 	Content *content.Service
@@ -42,6 +45,13 @@ func Register(app *fiber.App, d Deps) {
 		Sync:            d.Sync,
 		DefaultInterval: d.Cfg.SyncInterval,
 	})
+
+	app.All("/mcp", rateLimit, adaptor.HTTPHandler(mcp.Handler(mcp.Deps{
+		DB:        d.DB,
+		Content:   d.Content,
+		Version:   d.Version,
+		Authorize: tokenRole(d.Cfg),
+	})))
 
 	webGroup := app.Group("/", sessionAuth(d.Cfg))
 	web.Register(webGroup, &web.Handler{

@@ -7,20 +7,20 @@ import (
 )
 
 type File struct {
-	ID             int
-	ModuleID       int
-	Source         string
-	Area           string
-	Kind           string
-	Filename       string
-	RelPath        string
-	Mime           string
-	DocType        string
-	Size           int64
-	SHA256         string
-	MoodleURL      string
-	MoodleModified int64
-	HasText        bool
+	ID             int    `json:"id"`
+	ModuleID       int    `json:"module_id"`
+	Source         string `json:"source"`
+	Area           string `json:"area"`
+	Kind           string `json:"kind"`
+	Filename       string `json:"filename"`
+	RelPath        string `json:"-"`
+	Mime           string `json:"mime"`
+	DocType        string `json:"doc_type"`
+	Size           int64  `json:"size"`
+	SHA256         string `json:"sha256"`
+	MoodleURL      string `json:"moodle_url"`
+	MoodleModified int64  `json:"moodle_modified"`
+	HasText        bool   `json:"has_text"`
 }
 
 const fileColumns = `f.id, f.module_id, f.source, f.area, f.kind, f.filename, f.rel_path, f.mime,

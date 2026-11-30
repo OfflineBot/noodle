@@ -8,12 +8,9 @@ Go + Fiber + SQLite. Runs on one port (default `19080`), bound to `127.0.0.1`.
 ## Status
 
 Working: configuration, SQLite schema with migrations, the `MoodleSource`
-interface with a mock and the real client, background and manual sync with
-hash based deduplication, text extraction, the five module areas, full text
-search, REST API, and the frontend.
-
-Not implemented yet: the MCP server (`/mcp`) — the services it needs are in
-place, the endpoint is the next step.
+interface with a mock and the real client, background and manual sync with hash
+based deduplication, text extraction, the five module areas, full text search,
+REST API, MCP server, and the frontend.
 
 ## Structure
 
@@ -31,6 +28,7 @@ backend/
     sync/               sync logic and scheduler
   routes/
     api/                REST endpoints
+    mcp/                MCP server and its tools
     web/                server rendered frontend
   libs/nicht-libs/      the external Moodle library (git submodule)
 frontend/
@@ -95,10 +93,11 @@ that value is stored in the database and wins over the configuration.
 ## Security
 
 - No user accounts: one read token, one write token, one frontend password.
-- API and MCP need `Authorization: Bearer <token>`. `GET`/`HEAD` accept the read
-  token, every other method needs the write token.
+- The REST API needs `Authorization: Bearer <token>`: `GET`/`HEAD` accept the read
+  token, every other method needs the write token. On MCP the token decides which
+  tools exist for the session.
 - Tokens and the password are compared as SHA-256 hashes in constant time.
-- Rate limit of 120 requests per minute on `/api` and `/login`.
+- Rate limit of 120 requests per minute on `/api`, `/mcp` and `/login`.
 - File access is restricted to the file root; stored names are sanitised.
 
 ## Module areas
@@ -113,6 +112,41 @@ that value is stored in the database and wins over the configuration.
 
 Areas are registered in `backend/service/areas`; frontend, REST API and MCP read
 that registry, so a new area only has to be added there.
+
+## MCP
+
+One endpoint, `POST /mcp` (streamable HTTP, stateless, JSON responses). The
+bearer token decides which tools a client sees: the read token gets the reading
+tools, the write token gets all of them.
+
+| Tool | Token | Description |
+|---|---|---|
+| `list_areas` | read | the areas with their kinds |
+| `list_modules` | read | all modules with counts |
+| `get_module` | read | description plus item count per area |
+| `list_files` | read | files of a module, optionally one area |
+| `get_file_text` | read | the text extracted from a file |
+| `list_contents` | read | prepared and own contents |
+| `get_content` | read | one content with its source originals |
+| `search` | read | full text search |
+| `update_module_description` | write | replace the markdown description |
+| `create_content` | write | add a summary, flashcard set, exercise, learning path … |
+| `update_content` | write | overwrite a content, counting up its version |
+| `delete_content` | write | delete a content |
+
+Agents cannot write the original area; that is the sync's alone. Contents created
+over MCP are marked as AI generated and keep the agent name and their source
+originals as provenance.
+
+Claude Code, for example, connects with:
+
+```
+claude mcp add --transport http noodle https://<host>/mcp \
+  --header "Authorization: Bearer <write-token>"
+```
+
+Learning progress is deliberately not tracked; quizzes and exercise questions are
+stored as prepared contents and used in conversation.
 
 ## REST API
 

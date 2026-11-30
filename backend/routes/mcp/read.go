@@ -1,0 +1,174 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/OfflineBot/noodle/backend/service/areas"
+	"github.com/OfflineBot/noodle/backend/store"
+)
+
+type emptyInput struct{}
+
+type moduleInput struct {
+	ModuleID int `json:"module_id"`
+}
+
+type areaInput struct {
+	ModuleID int    `json:"module_id"`
+	Area     string `json:"area,omitempty" jsonschema:"one of the area keys from list_areas; empty returns every area"`
+}
+
+type areaInfo struct {
+	Key         string   `json:"key"`
+	Title       string   `json:"title"`
+	ReadOnly    bool     `json:"read_only"`
+	AllowsFiles bool     `json:"allows_files"`
+	Kinds       []string `json:"kinds,omitempty"`
+	Count       int      `json:"count"`
+}
+
+func addReadTools(server *sdk.Server, d Deps) {
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "list_areas",
+		Description: "List the content areas every module is split into.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
+		Areas []areaInfo `json:"areas"`
+	}, error) {
+		out := struct {
+			Areas []areaInfo `json:"areas"`
+		}{Areas: areaInfos(nil)}
+		return nil, out, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "list_modules",
+		Description: "List all modules with their file and content counts.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
+		Modules []store.Module `json:"modules"`
+	}, error) {
+		modules, err := store.ListModules(d.DB)
+		return nil, struct {
+			Modules []store.Module `json:"modules"`
+		}{Modules: modules}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "get_module",
+		Description: "Read one module: its markdown description and the item count per area.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in moduleInput) (*sdk.CallToolResult, struct {
+		Module store.Module `json:"module"`
+		Areas  []areaInfo   `json:"areas"`
+	}, error) {
+		type out = struct {
+			Module store.Module `json:"module"`
+			Areas  []areaInfo   `json:"areas"`
+		}
+		module, err := store.GetModule(d.DB, in.ModuleID)
+		if err != nil {
+			return nil, out{}, err
+		}
+		counts, err := store.AreaCounts(d.DB, in.ModuleID)
+		if err != nil {
+			return nil, out{}, err
+		}
+		return nil, out{Module: module, Areas: areaInfos(counts)}, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "list_files",
+		Description: "List the files of a module. Originals come from Moodle, uploads from the own areas.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in areaInput) (*sdk.CallToolResult, struct {
+		Files []store.File `json:"files"`
+	}, error) {
+		files, err := store.ListFiles(d.DB, in.ModuleID, in.Area)
+		return nil, struct {
+			Files []store.File `json:"files"`
+		}{Files: files}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "get_file_text",
+		Description: "Read the text extracted from a file. The original file is never changed.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		FileID int `json:"file_id"`
+	}) (*sdk.CallToolResult, struct {
+		FileID   int    `json:"file_id"`
+		Filename string `json:"filename"`
+		Text     string `json:"text"`
+	}, error) {
+		type out = struct {
+			FileID   int    `json:"file_id"`
+			Filename string `json:"filename"`
+			Text     string `json:"text"`
+		}
+		file, err := store.GetFile(d.DB, in.FileID)
+		if err != nil {
+			return nil, out{}, err
+		}
+		text, err := store.GetExtraction(d.DB, in.FileID)
+		if err != nil {
+			return nil, out{}, fmt.Errorf("no extracted text for %q: %w", file.Filename, err)
+		}
+		return nil, out{FileID: file.ID, Filename: file.Filename, Text: text}, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "list_contents",
+		Description: "List the prepared and own contents of a module, optionally of one area.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in areaInput) (*sdk.CallToolResult, struct {
+		Contents []store.Content `json:"contents"`
+	}, error) {
+		contents, err := store.ListContents(d.DB, in.ModuleID, in.Area)
+		return nil, struct {
+			Contents []store.Content `json:"contents"`
+		}{Contents: contents}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "get_content",
+		Description: "Read one prepared or own content including the originals it was derived from.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		ContentID int `json:"content_id"`
+	}) (*sdk.CallToolResult, struct {
+		Content store.Content `json:"content"`
+	}, error) {
+		item, err := store.GetContent(d.DB, in.ContentID)
+		return nil, struct {
+			Content store.Content `json:"content"`
+		}{Content: item}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "search",
+		Description: "Full text search over extracted file text and prepared contents.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		Query    string `json:"query"`
+		ModuleID int    `json:"module_id,omitempty" jsonschema:"limit the search to one module"`
+		Limit    int    `json:"limit,omitempty"`
+	}) (*sdk.CallToolResult, struct {
+		Hits []store.SearchHit `json:"hits"`
+	}, error) {
+		hits, err := store.Search(d.DB, in.Query, in.ModuleID, in.Limit)
+		return nil, struct {
+			Hits []store.SearchHit `json:"hits"`
+		}{Hits: hits}, err
+	})
+}
+
+func areaInfos(counts map[string]int) []areaInfo {
+	out := make([]areaInfo, 0, len(areas.All()))
+	for _, a := range areas.All() {
+		out = append(out, areaInfo{
+			Key:         a.Key(),
+			Title:       a.Title(),
+			ReadOnly:    a.ReadOnly(),
+			AllowsFiles: a.AllowsFiles(),
+			Kinds:       a.Kinds(),
+			Count:       counts[a.Key()],
+		})
+	}
+	return out
+}

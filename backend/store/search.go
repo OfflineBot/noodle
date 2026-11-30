@@ -7,12 +7,12 @@ import (
 )
 
 type SearchHit struct {
-	ModuleID int
-	Area     string
-	RefKind  string // "file" or "content"
-	RefID    int
-	Title    string
-	Snippet  string
+	ModuleID int    `json:"module_id"`
+	Area     string `json:"area"`
+	RefKind  string `json:"ref_kind"` // "file" or "content"
+	RefID    int    `json:"ref_id"`
+	Title    string `json:"title"`
+	Snippet  string `json:"snippet"`
 }
 
 // Search runs a full text search over extracted file text and prepared contents.

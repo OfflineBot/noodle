@@ -22,6 +22,9 @@ import (
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
+// version is reported to MCP clients.
+const version = "0.2.0"
+
 func main() {
 	configPath := flag.String("config", "config.json", "path to the configuration file")
 	flag.Parse()
@@ -71,6 +74,7 @@ func run(configPath string) error {
 	})
 	routes.Register(app, routes.Deps{
 		Cfg:     cfg,
+		Version: version,
 		DB:      db,
 		Files:   files,
 		Content: content.New(db, files),

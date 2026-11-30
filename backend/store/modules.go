@@ -9,15 +9,15 @@ import (
 var ErrNotFound = errors.New("not found")
 
 type Module struct {
-	ID            int
-	CourseID      int
-	Name          string
-	Shortname     string
-	Semester      string
-	DescriptionMD string
-	UpdatedAt     string
-	FileCount     int
-	ContentCount  int
+	ID            int    `json:"id"`
+	CourseID      int    `json:"course_id"`
+	Name          string `json:"name"`
+	Shortname     string `json:"shortname"`
+	Semester      string `json:"semester"`
+	DescriptionMD string `json:"description_md"`
+	UpdatedAt     string `json:"updated_at"`
+	FileCount     int    `json:"file_count"`
+	ContentCount  int    `json:"content_count"`
 }
 
 const moduleColumns = `m.id, m.course_id, m.name, m.shortname, m.semester, m.description_md, m.updated_at,
