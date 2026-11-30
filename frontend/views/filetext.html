@@ -1,0 +1,10 @@
+<header class="top">
+    <h1>{{.File.Filename}}</h1>
+    <div class="row">
+        <span class="muted">{{.File.DocType}} · {{size .File.Size}}</span>
+        <a href="/files/{{.File.ID}}/raw" target="_blank">Original</a>
+        <a href="/modules/{{.File.ModuleID}}?area={{.File.Area}}">Module</a>
+    </div>
+</header>
+
+<pre class="card" style="white-space:pre-wrap">{{.Text}}</pre>

@@ -68,6 +68,10 @@ Zero Trust dashboard, point its public hostname at `http://noodle:19080`, and
 put the tunnel token into `CLOUDFLARE_TUNNEL_TOKEN`. Put Cloudflare Access in
 front of the hostname if the frontend password is not enough.
 
+`compose.coolify.yml` is the same stack for Coolify: it takes the tokens from the
+deployment environment, publishes no host port at all, and keeps the data in a
+named volume so the `uid 10001` ownership of `/data` from the image survives.
+
 ## Configuration
 
 `backend/config.json` (see `config.example.json`), every field overridable by
@@ -188,6 +192,10 @@ SQLite, migrations in `backend/store/migrations`, applied at startup.
 | `sync_runs` | history of sync runs with counts and errors |
 | `settings` | runtime settings, currently the sync interval |
 | `search_index` | FTS5 index, kept by triggers |
+
+Prepared contents carry a version counter, the agent that wrote them and the
+originals they came from. Originals have no history: a changed file replaces the
+previous one, as the sync section describes.
 
 ## Sync
 

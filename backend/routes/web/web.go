@@ -34,7 +34,10 @@ func Register(r fiber.Router, h *Handler) {
 	r.Post("/modules/:id/contents", h.createContent)
 	r.Post("/modules/:id/upload", h.upload)
 
+	r.Post("/preview", h.preview)
+
 	r.Get("/files/:id/raw", h.rawFile)
+	r.Get("/files/:id/text", h.fileText)
 	r.Post("/files/:id/delete", h.deleteFile)
 	r.Post("/contents/:id/delete", h.deleteContent)
 }

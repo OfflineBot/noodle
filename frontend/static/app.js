@@ -21,3 +21,18 @@ document.addEventListener('keydown', (event) => {
         target.click();
     }
 });
+
+// Live preview for the markdown editor: the server renders what is typed.
+const editor = document.querySelector('[data-preview]');
+const preview = document.querySelector('[data-preview-target]');
+if (editor && preview) {
+    let pending;
+    editor.addEventListener('input', () => {
+        clearTimeout(pending);
+        pending = setTimeout(async () => {
+            const body = new URLSearchParams({ markdown: editor.value });
+            const response = await fetch('/preview', { method: 'POST', body });
+            if (response.ok) preview.innerHTML = await response.text();
+        }, 250);
+    });
+}

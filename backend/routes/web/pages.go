@@ -100,6 +100,34 @@ func (h *Handler) module(c *fiber.Ctx) error {
 	return c.Render("module", data, "layouts/main")
 }
 
+func (h *Handler) fileText(c *fiber.Ctx) error {
+	fileID, err := id(c)
+	if err != nil {
+		return err
+	}
+	file, err := store.GetFile(h.DB, fileID)
+	if err != nil {
+		return fail(err)
+	}
+	text, err := store.GetExtraction(h.DB, fileID)
+	if err != nil {
+		return fail(err)
+	}
+	data, err := h.shell(c)
+	if err != nil {
+		return err
+	}
+	data["File"] = file
+	data["Text"] = text
+	return c.Render("filetext", data, "layouts/main")
+}
+
+// preview renders the markdown of the editor; the textarea posts it while typing.
+func (h *Handler) preview(c *fiber.Ctx) error {
+	c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
+	return c.SendString(string(renderMarkdown(c.FormValue("markdown"))))
+}
+
 func (h *Handler) search(c *fiber.Ctx) error {
 	query := c.Query("q")
 	hits, err := store.Search(h.DB, query, c.QueryInt("module"), 50)
