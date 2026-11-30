@@ -3,6 +3,18 @@
     <span class="muted"><kbd>/</kbd> search · <kbd>s</kbd> sync · <kbd>,</kbd> settings</span>
 </header>
 
+<div class="cards" style="margin-bottom:1rem">
+    <form method="post" action="/modules" class="card">
+        <h3>New module</h3>
+        <div class="row">
+            <input name="name" placeholder="Name" required style="flex:2">
+            <input name="shortname" placeholder="Short" style="width:7rem">
+            <input name="semester" placeholder="Semester" style="width:10rem">
+            <button>Create</button>
+        </div>
+    </form>
+</div>
+
 {{if .Modules}}
 <table>
     <thead>
@@ -11,7 +23,9 @@
     <tbody>
     {{range .Modules}}
     <tr>
-        <td><a href="/modules/{{.ID}}">{{.Name}}</a> <span class="badge">{{.Shortname}}</span></td>
+        <td><a href="/modules/{{.ID}}">{{.Name}}</a>
+            {{if .Shortname}}<span class="badge">{{.Shortname}}</span>{{end}}
+            {{if eq .Source "manual"}}<span class="badge">manual</span>{{end}}</td>
         <td>{{.Semester}}</td>
         <td>{{.FileCount}}</td>
         <td>{{.PreparedCount}}</td>
@@ -21,5 +35,5 @@
     </tbody>
 </table>
 {{else}}
-<p class="muted">No modules yet. <a href="/settings">Connect Moodle</a>, then run a sync.</p>
+<p class="muted">No modules yet. <a href="/settings">Connect Moodle</a> and run a sync, or create one above.</p>
 {{end}}

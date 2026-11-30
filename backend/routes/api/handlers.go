@@ -59,16 +59,115 @@ func (h *Handler) putDescription(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
+// listFiles returns the active files, or the archived ones with archived=1.
 func (h *Handler) listFiles(c *fiber.Ctx) error {
 	moduleID, err := id(c)
 	if err != nil {
 		return err
 	}
-	files, err := store.ListFiles(h.DB, moduleID, c.Query("area"))
+	list := store.ListFiles
+	if c.QueryBool("archived") {
+		list = store.ListArchivedFiles
+	}
+	files, err := list(h.DB, moduleID, c.Query("area"))
 	if err != nil {
 		return fail(err)
 	}
 	return c.JSON(files)
+}
+
+func (h *Handler) createModule(c *fiber.Ctx) error {
+	var body struct {
+		Name      string `json:"name"`
+		Shortname string `json:"shortname"`
+		Semester  string `json:"semester"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
+	}
+	moduleID, err := h.Content.CreateModule(body.Name, body.Shortname, body.Semester)
+	if err != nil {
+		return fail(err)
+	}
+	return c.Status(fiber.StatusCreated).JSON(fiber.Map{"id": moduleID})
+}
+
+func (h *Handler) deleteModule(c *fiber.Ctx) error {
+	moduleID, err := id(c)
+	if err != nil {
+		return err
+	}
+	if err := h.Content.DeleteModule(moduleID); err != nil {
+		return fail(err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) updateFile(c *fiber.Ctx) error {
+	fileID, err := id(c)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		Title string `json:"title"`
+		Kind  string `json:"kind"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
+	}
+	if err := h.Content.UpdateMeta(fileID, body.Title, body.Kind); err != nil {
+		return fail(err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// setArchived marks a file as not used, or brings it back into use.
+func (h *Handler) setArchived(c *fiber.Ctx) error {
+	fileID, err := id(c)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		Archived bool   `json:"archived"`
+		Reason   string `json:"reason"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
+	}
+	if err := h.Content.SetArchived(fileID, body.Archived, body.Reason); err != nil {
+		return fail(err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) getSettings(c *fiber.Ctx) error {
+	return c.JSON(fiber.Map{
+		"sync_interval_minutes": int(h.Sync.Interval(h.DefaultInterval).Minutes()),
+		"max_file_mb":           h.Sync.MaxFileMB(),
+	})
+}
+
+// putSettings changes the scheduler interval and the size from which new
+// originals are archived instead of downloaded.
+func (h *Handler) putSettings(c *fiber.Ctx) error {
+	var body struct {
+		SyncIntervalMinutes *int `json:"sync_interval_minutes"`
+		MaxFileMB           *int `json:"max_file_mb"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
+	}
+	if body.SyncIntervalMinutes != nil {
+		if err := h.Sync.SetInterval(*body.SyncIntervalMinutes); err != nil {
+			return fail(err)
+		}
+	}
+	if body.MaxFileMB != nil {
+		if err := h.Sync.SetMaxFileMB(*body.MaxFileMB); err != nil {
+			return fail(err)
+		}
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 func (h *Handler) getFile(c *fiber.Ctx) error {
@@ -237,17 +336,4 @@ func (h *Handler) runSync(c *fiber.Ctx) error {
 		return fail(err)
 	}
 	return c.Status(fiber.StatusAccepted).JSON(fiber.Map{"started": true})
-}
-
-func (h *Handler) setInterval(c *fiber.Ctx) error {
-	var body struct {
-		Minutes int `json:"minutes"`
-	}
-	if err := c.BodyParser(&body); err != nil {
-		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
-	}
-	if err := h.Sync.SetInterval(body.Minutes); err != nil {
-		return fail(err)
-	}
-	return c.SendStatus(fiber.StatusNoContent)
 }

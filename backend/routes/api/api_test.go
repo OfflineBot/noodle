@@ -161,9 +161,13 @@ func TestDescriptionAndSyncEndpoints(t *testing.T) {
 		t.Fatalf("module: %d %s", code, body)
 	}
 
-	if code, body := call(t, app, http.MethodPut, "/api/sync/interval", "write",
-		`{"minutes":15}`); code != http.StatusNoContent {
-		t.Fatalf("interval: %d %s", code, body)
+	if code, body := call(t, app, http.MethodPut, "/api/settings", "write",
+		`{"sync_interval_minutes":15,"max_file_mb":20}`); code != http.StatusNoContent {
+		t.Fatalf("settings: %d %s", code, body)
+	}
+	code, body = call(t, app, http.MethodGet, "/api/settings", "read", "")
+	if code != http.StatusOK || !strings.Contains(string(body), `"max_file_mb":20`) {
+		t.Fatalf("settings read back: %d %s", code, body)
 	}
 	code, body = call(t, app, http.MethodGet, "/api/sync", "read", "")
 	if code != http.StatusOK || !strings.Contains(string(body), `"interval_minutes":15`) {

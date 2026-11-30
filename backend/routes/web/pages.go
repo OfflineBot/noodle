@@ -69,6 +69,10 @@ func (h *Handler) module(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(err)
 	}
+	archived, err := store.ListArchivedFiles(h.DB, moduleID, active)
+	if err != nil {
+		return fail(err)
+	}
 
 	data, err := h.shell(c)
 	if err != nil {
@@ -79,6 +83,7 @@ func (h *Handler) module(c *fiber.Ctx) error {
 	data["Tabs"] = tabs
 	data["Area"] = tab(area, counts[area.Key()])
 	data["Files"] = files
+	data["Archived"] = archived
 	data["Edit"] = c.Query("edit") != ""
 	return c.Render("module", data, "layouts/main")
 }
@@ -176,6 +181,7 @@ func (h *Handler) settings(c *fiber.Ctx) error {
 		baseURL = h.MoodleBaseURL
 	}
 	data["Moodle"] = status
+	data["MaxFileMB"] = h.Sync.MaxFileMB()
 	data["MoodleBaseURL"] = baseURL
 	data["MoodleMock"] = h.MoodleMock
 	data["Saved"] = c.Query("saved") != ""

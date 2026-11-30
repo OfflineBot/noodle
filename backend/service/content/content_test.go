@@ -160,3 +160,140 @@ func TestSlug(t *testing.T) {
 		}
 	}
 }
+
+func TestManualModuleCreateAndDelete(t *testing.T) {
+	service := testService(t)
+
+	moduleID, err := service.CreateModule("Mathematik 2", "M2", "SoSe 2027")
+	if err != nil {
+		t.Fatal(err)
+	}
+	module, err := store.GetModule(service.db, moduleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if module.Source != "manual" || module.Name != "Mathematik 2" {
+		t.Fatalf("unexpected module %+v", module)
+	}
+	if module.CourseID >= 0 {
+		t.Fatalf("a manual module must not claim a Moodle course id: %d", module.CourseID)
+	}
+
+	fileID, err := service.WriteMarkdown(Markdown{ModuleID: moduleID, Area: areas.Own,
+		Kind: areas.KindNote, Title: "Note", BodyMD: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := store.GetFile(service.db, fileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := service.CreateModule("  ", "", ""); err == nil {
+		t.Fatal("a module without a name must be refused")
+	}
+	// Module 1 comes from the Moodle sync and must stay.
+	if err := service.DeleteModule(1); err == nil {
+		t.Fatal("a Moodle module must not be deletable")
+	}
+
+	if err := service.DeleteModule(moduleID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetModule(service.db, moduleID); err == nil {
+		t.Fatal("the module must be gone")
+	}
+	if _, err := service.files.Open(file.RelPath); err == nil {
+		t.Fatal("its files must be gone from disk")
+	}
+}
+
+func TestArchivingTakesAFileOutOfTheSearch(t *testing.T) {
+	service := testService(t)
+
+	fileID, err := service.WriteMarkdown(Markdown{ModuleID: 1, Area: areas.AI,
+		Title: "Summary", BodyMD: "Transaktionen und Sperren"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hits, err := store.Search(service.db, "Sperren", 0, 10); err != nil || len(hits) != 1 {
+		t.Fatalf("precondition: %+v %v", hits, err)
+	}
+
+	if err := service.SetArchived(fileID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	file, err := store.GetFile(service.db, fileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !file.Archived || file.ArchivedReason != "marked by hand" {
+		t.Fatalf("unexpected file %+v", file)
+	}
+	if hits, err := store.Search(service.db, "Sperren", 0, 10); err != nil || len(hits) != 0 {
+		t.Fatalf("an archived file must not be searchable: %+v %v", hits, err)
+	}
+	if files, err := store.ListFiles(service.db, 1, areas.AI); err != nil || len(files) != 0 {
+		t.Fatalf("an archived file must not be listed: %+v %v", files, err)
+	}
+
+	// Bringing it back restores its text, the bytes are still on disk.
+	if err := service.SetArchived(fileID, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if hits, err := store.Search(service.db, "Sperren", 0, 10); err != nil || len(hits) != 1 {
+		t.Fatalf("an active file must be searchable again: %+v %v", hits, err)
+	}
+}
+
+func TestActivatingAFileWithoutBytesUsesTheFetcher(t *testing.T) {
+	service := testService(t)
+
+	fileID, err := store.InsertFile(service.db, store.File{
+		ModuleID: 1, Source: "moodle", Area: areas.Original, Filename: "vorlesung.mp4",
+		RelPath: "1/original/vorlesung.mp4", Mime: "video/mp4", DocType: "other",
+		Size: 900 << 20, MoodleURL: "https://m/1/vorlesung.mp4",
+		Archived: true, ArchivedReason: "larger than 50 MB",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := service.SetArchived(fileID, false, ""); err == nil {
+		t.Fatal("without a fetcher there is nothing to activate")
+	}
+
+	fetched := 0
+	service.SetFetcher(func(int) error {
+		fetched++
+		return nil
+	})
+	if err := service.SetArchived(fileID, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if fetched != 1 {
+		t.Fatalf("fetcher calls = %d, want 1", fetched)
+	}
+}
+
+func TestUpdateMetaChangesTitleAndKind(t *testing.T) {
+	service := testService(t)
+	fileID, err := service.WriteMarkdown(Markdown{ModuleID: 1, Area: areas.Own,
+		Kind: areas.KindNote, Title: "Note", BodyMD: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.UpdateMeta(fileID, "Lernplan", areas.KindProfHints); err != nil {
+		t.Fatal(err)
+	}
+	file, err := store.GetFile(service.db, fileID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.Title != "Lernplan" || file.Kind != areas.KindProfHints {
+		t.Fatalf("unexpected file %+v", file)
+	}
+	if err := service.UpdateMeta(fileID, "x", "invented"); err == nil {
+		t.Fatal("an unlisted kind must be refused")
+	}
+}

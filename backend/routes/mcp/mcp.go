@@ -7,10 +7,12 @@ import (
 	"database/sql"
 	"net/http"
 	"strings"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/OfflineBot/noodle/backend/service/content"
+	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 )
 
 // Role tells which tools a token may use.
@@ -25,6 +27,9 @@ const (
 type Deps struct {
 	DB      *sql.DB
 	Content *content.Service
+	Sync    *syncsvc.Service
+	// DefaultInterval is the sync interval from the configuration file.
+	DefaultInterval time.Duration
 	// Authorize maps a bearer token to the role it may act in.
 	Authorize func(token string) Role
 	Version   string
@@ -78,9 +83,17 @@ Every area of a module holds files:
 Work like this: list_modules, then get_module for the exam format and topics the
 user wrote down, and read the own area first - prof_hints says what the exam will
 cover. Use search or list_files plus get_file_text to read the material, and
-write results back with write_markdown_file, passing source_file_ids so every
-prepared file points at the originals it came from. Writing the same title again
-overwrites that file and counts its version up.
+write results back with write_markdown_file or upload_file, passing
+source_file_ids so every prepared file points at the originals it came from.
+Writing the same title again overwrites that file and counts its version up.
+
+Files that are not worth reading - a recording, a huge scan - belong in the
+archive: update_file with archived=true takes a file out of the search and out of
+these listings without deleting it, and archived=false brings it back, fetching
+its content if the sync left it out because of its size. Originals above
+max_file_mb (see get_settings) arrive archived; set_settings changes that limit
+and the sync interval. A subject that has no Moodle course gets a module with
+create_module.
 
 Learning progress is not tracked: keep quizzes and exercise questions as markdown
 files and run the practice in conversation.`

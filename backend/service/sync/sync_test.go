@@ -174,3 +174,123 @@ func TestOwnContentSurvivesSync(t *testing.T) {
 		t.Fatalf("own files must survive a sync: %v", err)
 	}
 }
+
+func TestLargeOriginalsAreArchivedNotDownloaded(t *testing.T) {
+	src := &fakeSource{
+		files: []moodle.File{
+			{Name: "skript.txt", URL: "https://m/1/skript.txt", Mime: "text/plain", Modified: 100},
+			{Name: "vorlesung.mp4", URL: "https://m/1/vorlesung.mp4", Mime: "video/mp4",
+				Modified: 100, Size: 800 * 1024 * 1024},
+		},
+		bodies: map[string]string{
+			"https://m/1/skript.txt":    "Normalformen",
+			"https://m/1/vorlesung.mp4": "pretend this is 800 MB",
+		},
+	}
+	service, files := newService(t, src)
+	if err := service.SetMaxFileMB(50); err != nil {
+		t.Fatal(err)
+	}
+
+	stats, err := service.Run("manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Added != 1 || stats.Archived != 1 {
+		t.Fatalf("stats = %+v, want one added and one archived", stats)
+	}
+
+	active, err := store.ListFiles(service.db, 1, areas.Original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(active) != 1 || active[0].Filename != "skript.txt" {
+		t.Fatalf("active files = %+v", active)
+	}
+
+	archived, err := store.ListArchivedFiles(service.db, 1, areas.Original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(archived) != 1 || archived[0].ArchivedReason != "larger than 50 MB" {
+		t.Fatalf("archived files = %+v", archived)
+	}
+	if archived[0].Stored() {
+		t.Fatal("an archived original must not be downloaded")
+	}
+	if _, err := files.Open(archived[0].RelPath); err == nil {
+		t.Fatal("no bytes may be on disk for an archived original")
+	}
+	if hits, err := store.Search(service.db, "pretend", 0, 10); err != nil || len(hits) != 0 {
+		t.Fatalf("an archived file must stay out of the search: %+v %v", hits, err)
+	}
+
+	// A second run leaves it archived instead of trying again.
+	stats, err = service.Run("manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats != (Stats{}) {
+		t.Fatalf("second run changed something: %+v", stats)
+	}
+
+	// Activating it fetches the bytes on demand.
+	if err := service.FetchFile(archived[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	fetched, err := store.GetFile(service.db, archived[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fetched.Stored() {
+		t.Fatalf("file not stored after fetch: %+v", fetched)
+	}
+	if _, err := files.Open(fetched.RelPath); err != nil {
+		t.Fatalf("bytes missing after fetch: %v", err)
+	}
+}
+
+func TestFilesOfTheSameNameDoNotCollide(t *testing.T) {
+	src := &fakeSource{
+		files: []moodle.File{
+			{Name: "folien.txt", URL: "https://m/1/woche1/folien.txt", Mime: "text/plain", Modified: 1},
+			{Name: "folien.txt", URL: "https://m/1/woche2/folien.txt", Mime: "text/plain", Modified: 1},
+		},
+		bodies: map[string]string{
+			"https://m/1/woche1/folien.txt": "Woche 1",
+			"https://m/1/woche2/folien.txt": "Woche 2",
+		},
+	}
+	service, _ := newService(t, src)
+
+	stats, err := service.Run("manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Added != 2 {
+		t.Fatalf("added = %d, want both files", stats.Added)
+	}
+	hits, err := store.Search(service.db, "Woche", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 2 {
+		t.Fatalf("both files must keep their own content: %+v", hits)
+	}
+}
+
+func TestMaxFileMBDefaultsAndRejectsNegative(t *testing.T) {
+	service, _ := newService(t, &fakeSource{bodies: map[string]string{}})
+	if service.MaxFileMB() != defaultMaxFileMB {
+		t.Fatalf("default = %d", service.MaxFileMB())
+	}
+	if err := service.SetMaxFileMB(-1); err == nil {
+		t.Fatal("a negative limit must be refused")
+	}
+	if err := service.SetMaxFileMB(0); err != nil {
+		t.Fatal(err)
+	}
+	if service.MaxFileMB() != 0 {
+		t.Fatalf("0 must mean no limit, got %d", service.MaxFileMB())
+	}
+}

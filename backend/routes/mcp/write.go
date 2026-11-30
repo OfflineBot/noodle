@@ -1,13 +1,19 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"fmt"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/store"
 )
+
+// maxUploadBytes keeps a base64 payload in a JSON-RPC message reasonable.
+const maxUploadBytes = 10 * 1024 * 1024
 
 type okOutput struct {
 	OK bool `json:"ok"`
@@ -63,6 +69,116 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		return nil, struct {
 			FileID int `json:"file_id"`
 		}{FileID: fileID}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "upload_file",
+		Description: "Upload a file into an area, content base64 encoded. For text use " +
+			"write_markdown_file; this is for anything else, up to 10 MB.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		ModuleID      int    `json:"module_id"`
+		Area          string `json:"area"`
+		Filename      string `json:"filename"`
+		ContentBase64 string `json:"content_base64"`
+		Mime          string `json:"mime,omitempty"`
+		Kind          string `json:"kind,omitempty"`
+	}) (*sdk.CallToolResult, struct {
+		FileID int `json:"file_id"`
+	}, error) {
+		type out = struct {
+			FileID int `json:"file_id"`
+		}
+		raw, err := base64.StdEncoding.DecodeString(in.ContentBase64)
+		if err != nil {
+			return nil, out{}, fmt.Errorf("content_base64 is not valid base64: %w", err)
+		}
+		if len(raw) > maxUploadBytes {
+			return nil, out{}, fmt.Errorf("upload is larger than %d MB; use the frontend for that",
+				maxUploadBytes/(1024*1024))
+		}
+		fileID, err := d.Content.Upload(in.ModuleID, in.Area, in.Kind, in.Filename, in.Mime,
+			bytes.NewReader(raw))
+		return nil, out{FileID: fileID}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "update_file",
+		Description: "Change a file: its title, its kind, and whether it is archived. " +
+			"Archiving takes a file out of the search and out of the listings without " +
+			"deleting it; archived=false brings it back and fetches its content when the " +
+			"sync skipped it for its size.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		FileID         int    `json:"file_id"`
+		Title          string `json:"title,omitempty" jsonschema:"empty keeps the current title"`
+		Kind           string `json:"kind,omitempty" jsonschema:"empty keeps the current kind"`
+		Archived       *bool  `json:"archived,omitempty"`
+		ArchivedReason string `json:"archived_reason,omitempty" jsonschema:"why it is not worth using"`
+		SourceFileIDs  []int  `json:"source_file_ids,omitempty"`
+	}) (*sdk.CallToolResult, okOutput, error) {
+		if in.Title != "" || in.Kind != "" {
+			if err := d.Content.UpdateMeta(in.FileID, in.Title, in.Kind); err != nil {
+				return nil, okOutput{}, err
+			}
+		}
+		if in.SourceFileIDs != nil {
+			if err := store.SetFileSources(d.DB, in.FileID, in.SourceFileIDs); err != nil {
+				return nil, okOutput{}, err
+			}
+		}
+		if in.Archived != nil {
+			if err := d.Content.SetArchived(in.FileID, *in.Archived, in.ArchivedReason); err != nil {
+				return nil, okOutput{}, err
+			}
+		}
+		return nil, okOutput{OK: true}, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "create_module",
+		Description: "Add a module by hand, for a subject that has no Moodle course.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		Name      string `json:"name"`
+		Shortname string `json:"shortname,omitempty"`
+		Semester  string `json:"semester,omitempty"`
+	}) (*sdk.CallToolResult, struct {
+		ModuleID int `json:"module_id"`
+	}, error) {
+		moduleID, err := d.Content.CreateModule(in.Name, in.Shortname, in.Semester)
+		return nil, struct {
+			ModuleID int `json:"module_id"`
+		}{ModuleID: moduleID}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "delete_module",
+		Description: "Delete a module that was created by hand, with its files. Moodle " +
+			"modules cannot be deleted, the next sync would bring them back.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		ModuleID int `json:"module_id"`
+	}) (*sdk.CallToolResult, okOutput, error) {
+		err := d.Content.DeleteModule(in.ModuleID)
+		return nil, okOutput{OK: err == nil}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "set_settings",
+		Description: "Change the sync interval, and the size from which new originals are " +
+			"archived instead of downloaded (0 means no limit).",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		SyncIntervalMinutes *int `json:"sync_interval_minutes,omitempty"`
+		MaxFileMB           *int `json:"max_file_mb,omitempty"`
+	}) (*sdk.CallToolResult, okOutput, error) {
+		if in.SyncIntervalMinutes != nil {
+			if err := d.Sync.SetInterval(*in.SyncIntervalMinutes); err != nil {
+				return nil, okOutput{}, err
+			}
+		}
+		if in.MaxFileMB != nil {
+			if err := d.Sync.SetMaxFileMB(*in.MaxFileMB); err != nil {
+				return nil, okOutput{}, err
+			}
+		}
+		return nil, okOutput{OK: true}, nil
 	})
 
 	sdk.AddTool(server, &sdk.Tool{

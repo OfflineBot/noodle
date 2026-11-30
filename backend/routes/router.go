@@ -50,10 +50,12 @@ func Register(app *fiber.App, d Deps) {
 	})
 
 	app.All("/mcp", rateLimit, adaptor.HTTPHandler(mcp.Handler(mcp.Deps{
-		DB:        d.DB,
-		Content:   d.Content,
-		Version:   d.Version,
-		Authorize: tokenRole(d.Cfg),
+		DB:              d.DB,
+		Content:         d.Content,
+		Sync:            d.Sync,
+		Version:         d.Version,
+		DefaultInterval: d.Cfg.SyncInterval,
+		Authorize:       tokenRole(d.Cfg),
 	})))
 
 	webGroup := app.Group("/", sessionAuth(d.Cfg))

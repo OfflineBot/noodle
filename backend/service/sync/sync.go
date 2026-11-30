@@ -2,6 +2,7 @@
 package sync
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -44,9 +45,10 @@ type Service struct {
 }
 
 type Stats struct {
-	Added   int
-	Updated int
-	Deleted int
+	Added    int
+	Updated  int
+	Deleted  int
+	Archived int
 }
 
 func New(db *sql.DB, src moodle.Source, files *filestore.Store) *Service {
@@ -162,6 +164,7 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 	if err != nil {
 		return fmt.Errorf("list files of course %d: %w", course.ID, err)
 	}
+	limit := int64(s.MaxFileMB()) * 1024 * 1024
 
 	known, err := store.ListMoodleFiles(s.db, moduleID)
 	if err != nil {
@@ -178,14 +181,47 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 		existing, isKnown := byURL[rf.URL]
 		if isKnown {
 			seen[existing.ID] = true
-			// Moodle does not always report a timestamp; without one the file is
-			// downloaded again and compared by hash.
-			if rf.Modified != 0 && existing.MoodleModified == rf.Modified {
+			// An archived original is kept as a record and left alone until the
+			// user activates it.
+			if existing.Archived {
 				if err := store.TouchFile(s.db, existing.ID); err != nil {
 					return err
 				}
 				continue
 			}
+			// Moodle does not always report a timestamp; without one the file is
+			// downloaded again and compared by hash.
+			if rf.Modified != 0 && existing.MoodleModified == rf.Modified && existing.Stored() {
+				if err := store.TouchFile(s.db, existing.ID); err != nil {
+					return err
+				}
+				continue
+			}
+		}
+
+		// A new original above the limit is recorded without being downloaded.
+		if !isKnown && limit > 0 && rf.Size > limit {
+			id, err := store.InsertFile(s.db, store.File{
+				ModuleID:       moduleID,
+				Source:         "moodle",
+				Area:           areas.Original,
+				Filename:       rf.Name,
+				RelPath:        s.files.RelPath(moduleID, areas.Original, storedName(rf)),
+				Mime:           rf.Mime,
+				DocType:        moodle.DocType(rf.Mime),
+				Size:           rf.Size,
+				MoodleURL:      rf.URL,
+				MoodleModified: rf.Modified,
+				Archived:       true,
+				ArchivedReason: fmt.Sprintf("larger than %d MB", s.MaxFileMB()),
+			})
+			if err != nil {
+				return err
+			}
+			seen[id] = true
+			stats.Archived++
+			slog.Info("original archived", "module", moduleID, "file", rf.Name, "size", rf.Size)
+			continue
 		}
 
 		saved, err := s.download(moduleID, rf)
@@ -217,7 +253,7 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			seen[id] = true
 			stats.Added++
 			s.extract(id, saved.RelPath, rf.Mime, rf.Name)
-		case existing.SHA256 == saved.SHA256:
+		case existing.SHA256 == saved.SHA256 && existing.RelPath == saved.RelPath:
 			// Only the Moodle timestamp moved; the content is unchanged.
 			if err := store.ReplaceFile(s.db, existing.ID, row); err != nil {
 				return err
@@ -225,6 +261,12 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 		default:
 			if err := store.ReplaceFile(s.db, existing.ID, row); err != nil {
 				return err
+			}
+			// An older version may sit under a different name.
+			if existing.RelPath != "" && existing.RelPath != saved.RelPath {
+				if err := s.files.Remove(existing.RelPath); err != nil {
+					slog.Warn("old version not removed", "path", existing.RelPath, "err", err)
+				}
 			}
 			if err := s.dropDerived(existing.ID); err != nil {
 				return err
@@ -274,7 +316,38 @@ func (s *Service) download(moduleID int, rf moodle.File) (filestore.Saved, error
 		return filestore.Saved{}, fmt.Errorf("download %s: %w", rf.Name, err)
 	}
 	defer body.Close()
-	return s.files.Save(moduleID, areas.Original, rf.Name, body)
+	return s.files.Save(moduleID, areas.Original, storedName(rf), body)
+}
+
+// storedName keeps two Moodle files of the same name apart on disk; the name the
+// user sees stays the one from Moodle.
+func storedName(rf moodle.File) string {
+	sum := sha256.Sum256([]byte(rf.URL))
+	return fmt.Sprintf("%x-%s", sum[:4], rf.Name)
+}
+
+// FetchFile downloads an original that was archived without its bytes, so an
+// activated file is usable at once.
+func (s *Service) FetchFile(fileID int) error {
+	file, err := store.GetFile(s.db, fileID)
+	if err != nil {
+		return err
+	}
+	if file.Source != "moodle" || file.MoodleURL == "" {
+		return fmt.Errorf("file %d has no Moodle origin to fetch from", fileID)
+	}
+	remote := moodle.File{Name: file.Filename, URL: file.MoodleURL, Mime: file.Mime, Size: file.Size}
+
+	saved, err := s.download(file.ModuleID, remote)
+	if err != nil {
+		return err
+	}
+	if err := store.SetFileBytes(s.db, fileID, saved.RelPath, saved.SHA256, saved.Size); err != nil {
+		return err
+	}
+	s.extract(fileID, saved.RelPath, file.Mime, file.Filename)
+	slog.Info("original fetched on demand", "file", file.Filename, "size", saved.Size)
+	return nil
 }
 
 // extract stores the searchable text of a file; unsupported types are skipped.

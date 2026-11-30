@@ -25,19 +25,25 @@ type File struct {
 	IsAI           bool   `json:"is_ai"`
 	GeneratedBy    string `json:"generated_by"`
 	HasText        bool   `json:"has_text"`
+	Archived       bool   `json:"archived"`
+	ArchivedReason string `json:"archived_reason,omitempty"`
 	SourceFiles    []int  `json:"source_files,omitempty"`
 }
+
+// Stored reports whether the bytes of this file are on disk; an archived
+// original that was never downloaded has a reserved path and no file.
+func (f File) Stored() bool { return f.RelPath != "" && f.SHA256 != "" }
 
 const fileColumns = `f.id, f.module_id, f.source, f.area, f.kind, f.filename, f.rel_path, f.mime,
 	f.doc_type, f.size, f.sha256, f.moodle_url, f.moodle_modified,
 	f.title, f.version, f.is_ai, f.generated_by,
-	EXISTS (SELECT 1 FROM extractions e WHERE e.file_id = f.id)`
+	EXISTS (SELECT 1 FROM extractions e WHERE e.file_id = f.id), f.archived, f.archived_reason`
 
 func scanFile(row interface{ Scan(...any) error }) (File, error) {
 	var f File
 	err := row.Scan(&f.ID, &f.ModuleID, &f.Source, &f.Area, &f.Kind, &f.Filename, &f.RelPath,
 		&f.Mime, &f.DocType, &f.Size, &f.SHA256, &f.MoodleURL, &f.MoodleModified,
-		&f.Title, &f.Version, &f.IsAI, &f.GeneratedBy, &f.HasText)
+		&f.Title, &f.Version, &f.IsAI, &f.GeneratedBy, &f.HasText, &f.Archived, &f.ArchivedReason)
 	return f, err
 }
 
@@ -60,11 +66,20 @@ func queryFiles(db *sql.DB, where string, args ...any) ([]File, error) {
 	return files, rows.Err()
 }
 
+// ListFiles returns the active files of a module, or of one area.
 func ListFiles(db *sql.DB, moduleID int, area string) ([]File, error) {
 	if area == "" {
-		return queryFiles(db, `f.module_id = ?`, moduleID)
+		return queryFiles(db, `f.module_id = ? AND f.archived = 0`, moduleID)
 	}
-	return queryFiles(db, `f.module_id = ? AND f.area = ?`, moduleID, area)
+	return queryFiles(db, `f.module_id = ? AND f.area = ? AND f.archived = 0`, moduleID, area)
+}
+
+// ListArchivedFiles returns the files that are kept but not used.
+func ListArchivedFiles(db *sql.DB, moduleID int, area string) ([]File, error) {
+	if area == "" {
+		return queryFiles(db, `f.module_id = ? AND f.archived = 1`, moduleID)
+	}
+	return queryFiles(db, `f.module_id = ? AND f.area = ? AND f.archived = 1`, moduleID, area)
 }
 
 func ListMoodleFiles(db *sql.DB, moduleID int) ([]File, error) {
@@ -86,10 +101,11 @@ func GetFile(db *sql.DB, id int) (File, error) {
 func InsertFile(db *sql.DB, f File) (int, error) {
 	res, err := db.Exec(`INSERT INTO files
 		(module_id, source, area, kind, filename, rel_path, mime, doc_type, size, sha256,
-		 moodle_url, moodle_modified, title, is_ai, generated_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 moodle_url, moodle_modified, title, is_ai, generated_by, archived, archived_reason)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		f.ModuleID, f.Source, f.Area, f.Kind, f.Filename, f.RelPath, f.Mime, f.DocType,
-		f.Size, f.SHA256, f.MoodleURL, f.MoodleModified, f.Title, f.IsAI, f.GeneratedBy)
+		f.Size, f.SHA256, f.MoodleURL, f.MoodleModified, f.Title, f.IsAI, f.GeneratedBy,
+		f.Archived, f.ArchivedReason)
 	if err != nil {
 		return 0, fmt.Errorf("insert file %q: %w", f.Filename, err)
 	}
@@ -199,6 +215,52 @@ func ReplaceFile(db *sql.DB, id int, f File) error {
 		f.Filename, f.RelPath, f.Mime, f.DocType, f.Size, f.SHA256, f.MoodleModified, id)
 	if err != nil {
 		return fmt.Errorf("replace file %d: %w", id, err)
+	}
+	return nil
+}
+
+// SetArchived marks a file as not used, or brings it back.
+func SetArchived(db *sql.DB, id int, archived bool, reason string) error {
+	if !archived {
+		reason = ""
+	}
+	res, err := db.Exec(`UPDATE files SET archived = ?, archived_reason = ?,
+		updated_at = datetime('now') WHERE id = ?`, archived, reason, id)
+	if err != nil {
+		return fmt.Errorf("archive file %d: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetFileBytes records the file after it was downloaded on demand.
+func SetFileBytes(db *sql.DB, id int, relPath, sha string, size int64) error {
+	_, err := db.Exec(`UPDATE files SET rel_path = ?, sha256 = ?, size = ?,
+		updated_at = datetime('now') WHERE id = ?`, relPath, sha, size, id)
+	if err != nil {
+		return fmt.Errorf("store bytes of file %d: %w", id, err)
+	}
+	return nil
+}
+
+// UpdateFileMeta changes what the user or an agent may edit on a file.
+func UpdateFileMeta(db *sql.DB, id int, title, kind string) error {
+	res, err := db.Exec(`UPDATE files SET title = ?, kind = ?, updated_at = datetime('now')
+		WHERE id = ?`, title, kind, id)
+	if err != nil {
+		return fmt.Errorf("update file %d: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func DeleteExtraction(db *sql.DB, fileID int) error {
+	if _, err := db.Exec(`DELETE FROM extractions WHERE file_id = ?`, fileID); err != nil {
+		return fmt.Errorf("delete extraction of file %d: %w", fileID, err)
 	}
 	return nil
 }

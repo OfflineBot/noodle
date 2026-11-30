@@ -19,6 +19,7 @@ type moduleInput struct {
 type areaInput struct {
 	ModuleID int    `json:"module_id"`
 	Area     string `json:"area,omitempty" jsonschema:"one of the area keys from list_areas; empty returns every area"`
+	Archived bool   `json:"archived,omitempty" jsonschema:"true lists the archived files instead of the active ones"`
 }
 
 type areaInfo struct {
@@ -79,15 +80,37 @@ func addReadTools(server *sdk.Server, d Deps) {
 
 	sdk.AddTool(server, &sdk.Tool{
 		Name: "list_files",
-		Description: "List the files of a module. Every area holds files: the originals from " +
-			"Moodle, and the markdown files and uploads of the other areas.",
+		Description: "List the active files of a module. Every area holds files: the originals " +
+			"from Moodle, and the markdown files and uploads of the other areas. Pass " +
+			"archived=true to see the files that are kept but not used.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in areaInput) (*sdk.CallToolResult, struct {
 		Files []store.File `json:"files"`
 	}, error) {
-		files, err := store.ListFiles(d.DB, in.ModuleID, in.Area)
+		list := store.ListFiles
+		if in.Archived {
+			list = store.ListArchivedFiles
+		}
+		files, err := list(d.DB, in.ModuleID, in.Area)
 		return nil, struct {
 			Files []store.File `json:"files"`
 		}{Files: files}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "get_settings",
+		Description: "Read the sync interval and the size from which new originals are " +
+			"archived instead of downloaded.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
+		SyncIntervalMinutes int `json:"sync_interval_minutes"`
+		MaxFileMB           int `json:"max_file_mb"`
+	}, error) {
+		return nil, struct {
+			SyncIntervalMinutes int `json:"sync_interval_minutes"`
+			MaxFileMB           int `json:"max_file_mb"`
+		}{
+			SyncIntervalMinutes: int(d.Sync.Interval(d.DefaultInterval).Minutes()),
+			MaxFileMB:           d.Sync.MaxFileMB(),
+		}, nil
 	})
 
 	sdk.AddTool(server, &sdk.Tool{

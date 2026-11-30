@@ -1,6 +1,13 @@
 <header class="top">
-    <h1>{{.Module.Name}} <span class="badge">{{.Module.Semester}}</span></h1>
+    <h1>{{.Module.Name}}
+        {{if .Module.Semester}}<span class="badge">{{.Module.Semester}}</span>{{end}}
+        {{if eq .Module.Source "manual"}}<span class="badge">manual</span>{{end}}</h1>
     <div class="row">
+        {{if eq .Module.Source "manual"}}
+        <form method="post" action="/modules/{{.Module.ID}}/delete">
+            <button class="ghost">Delete module</button>
+        </form>
+        {{end}}
         {{if .Edit}}
         <a class="muted" href="/modules/{{.Module.ID}}?area={{.Area.Key}}">Cancel</a>
         {{else}}
@@ -46,6 +53,11 @@
         <td class="row">
             {{if eq .DocType "markdown"}}{{if not $.Area.ReadOnly}}<a href="/files/{{.ID}}/edit">edit</a>{{end}}{{end}}
             <a href="/files/{{.ID}}/raw" target="_blank">raw</a>
+            <form method="post" action="/files/{{.ID}}/archive">
+                <input type="hidden" name="archived" value="1">
+                <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">
+                <button class="ghost">archive</button>
+            </form>
             {{if not $.Area.ReadOnly}}
             <form method="post" action="/files/{{.ID}}/delete">
                 <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">
@@ -59,6 +71,35 @@
     {{end}}
     </tbody>
 </table>
+
+{{if .Archived}}
+<h2>Archived <span class="muted">not used, not searched</span></h2>
+<table>
+    <thead><tr><th>File</th><th>Reason</th><th>Size</th><th></th></tr></thead>
+    <tbody>
+    {{range .Archived}}
+    <tr class="muted">
+        <td>{{if .Title}}{{.Title}}{{else}}{{.Filename}}{{end}}</td>
+        <td>{{.ArchivedReason}}</td>
+        <td>{{size .Size}}</td>
+        <td class="row">
+            <form method="post" action="/files/{{.ID}}/archive">
+                <input type="hidden" name="archived" value="0">
+                <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">
+                <button class="ghost">activate</button>
+            </form>
+            {{if not $.Area.ReadOnly}}
+            <form method="post" action="/files/{{.ID}}/delete">
+                <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">
+                <button class="ghost">delete</button>
+            </form>
+            {{end}}
+        </td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
 
 {{if not .Area.ReadOnly}}
 <div class="cards" style="margin-top:1rem">

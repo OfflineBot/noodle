@@ -35,6 +35,11 @@ type Saved struct {
 	Size    int64
 }
 
+// RelPath is where a file of this module and area is stored, without writing it.
+func (s *Store) RelPath(moduleID int, area, filename string) string {
+	return filepath.Join(strconv.Itoa(moduleID), safeName(area), safeName(filename))
+}
+
 // Save writes the stream below <module>/<area>/ and reports hash and size.
 func (s *Store) Save(moduleID int, area, filename string, r io.Reader) (Saved, error) {
 	dir := filepath.Join(strconv.Itoa(moduleID), safeName(area))
@@ -42,7 +47,7 @@ func (s *Store) Save(moduleID int, area, filename string, r io.Reader) (Saved, e
 		return Saved{}, fmt.Errorf("create directory %s: %w", dir, err)
 	}
 
-	relPath := filepath.Join(dir, safeName(filename))
+	relPath := s.RelPath(moduleID, area, filename)
 	abs, err := s.Path(relPath)
 	if err != nil {
 		return Saved{}, err
@@ -82,6 +87,19 @@ func (s *Store) Open(relPath string) (*os.File, error) {
 		return nil, fmt.Errorf("open %s: %w", relPath, err)
 	}
 	return file, nil
+}
+
+// RemoveModule deletes the whole directory of a module, used when a manual
+// module is deleted.
+func (s *Store) RemoveModule(moduleID int) error {
+	abs, err := s.Path(strconv.Itoa(moduleID))
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(abs); err != nil {
+		return fmt.Errorf("remove module directory %d: %w", moduleID, err)
+	}
+	return nil
 }
 
 func (s *Store) Remove(relPath string) error {
