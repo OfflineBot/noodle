@@ -13,10 +13,10 @@
 <form method="post" action="/modules/{{.Module.ID}}/description" class="split">
     <input type="hidden" name="return_to" value="/modules/{{.Module.ID}}?area={{.Area.Key}}">
     <div>
-        <textarea name="description" autofocus>{{.Module.DescriptionMD}}</textarea>
+        <textarea name="description" data-preview autofocus>{{.Module.DescriptionMD}}</textarea>
         <button>Save</button>
     </div>
-    <div class="card prose">{{.Description}}</div>
+    <div class="card prose" data-preview-target>{{.Description}}</div>
 </form>
 {{else if .Module.DescriptionMD}}
 <div class="card prose">{{.Description}}</div>
@@ -37,7 +37,7 @@
         <td><a href="/files/{{.ID}}/raw" target="_blank">{{.Filename}}</a>{{if .Kind}} <span class="badge">{{.Kind}}</span>{{end}}</td>
         <td>{{.DocType}}</td>
         <td>{{size .Size}}</td>
-        <td>{{if .HasText}}<a href="/api/files/{{.ID}}/text">yes</a>{{else}}<span class="muted">–</span>{{end}}</td>
+        <td>{{if .HasText}}<a href="/files/{{.ID}}/text">yes</a>{{else}}<span class="muted">–</span>{{end}}</td>
         <td>{{if eq .Source "own"}}
             <form method="post" action="/files/{{.ID}}/delete">
                 <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">
