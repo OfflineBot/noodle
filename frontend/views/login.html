@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>noodle</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="plain">
+<div class="login">
+    <form method="post" action="/login" class="card row">
+        <input type="password" name="password" placeholder="Password" autofocus>
+        <button>Login</button>
+        {{if .Error}}<div class="status error">{{.Error}}</div>{{end}}
+    </form>
+</div>
+</body>
+</html>

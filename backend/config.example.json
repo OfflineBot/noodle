@@ -1,0 +1,15 @@
+{
+  "addr": "127.0.0.1:19080",
+  "data_dir": "./data",
+  "frontend_dir": "../frontend",
+  "read_token": "change-me-read",
+  "write_token": "change-me-write",
+  "frontend_password": "change-me",
+  "sync_interval_minutes": 30,
+  "log_level": "info",
+  "moodle": {
+    "base_url": "https://moodle.dhbw-stuttgart.de",
+    "token": "",
+    "mock": true
+  }
+}

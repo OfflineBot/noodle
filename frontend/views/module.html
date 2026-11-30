@@ -1,0 +1,111 @@
+<header class="top">
+    <h1>{{.Module.Name}} <span class="badge">{{.Module.Semester}}</span></h1>
+    <div class="row">
+        {{if .Edit}}
+        <a class="muted" href="/modules/{{.Module.ID}}?area={{.Area.Key}}">Cancel</a>
+        {{else}}
+        <a data-key="e" class="muted" href="/modules/{{.Module.ID}}?area={{.Area.Key}}&edit=1">Edit description <kbd>e</kbd></a>
+        {{end}}
+    </div>
+</header>
+
+{{if .Edit}}
+<form method="post" action="/modules/{{.Module.ID}}/description" class="split">
+    <input type="hidden" name="return_to" value="/modules/{{.Module.ID}}?area={{.Area.Key}}">
+    <div>
+        <textarea name="description" autofocus>{{.Module.DescriptionMD}}</textarea>
+        <button>Save</button>
+    </div>
+    <div class="card prose">{{.Description}}</div>
+</form>
+{{else if .Module.DescriptionMD}}
+<div class="card prose">{{.Description}}</div>
+{{end}}
+
+<div class="tabs">
+    {{range .Tabs}}
+    <a data-tab href="/modules/{{$.Module.ID}}?area={{.Key}}" class="{{if eq .Key $.Area.Key}}active{{end}}">{{.Title}} <span class="muted">{{.Count}}</span></a>
+    {{end}}
+</div>
+
+{{if .Area.AllowsFiles}}
+<table>
+    <thead><tr><th>File</th><th>Type</th><th>Size</th><th>Text</th><th></th></tr></thead>
+    <tbody>
+    {{range .Files}}
+    <tr>
+        <td><a href="/files/{{.ID}}/raw" target="_blank">{{.Filename}}</a>{{if .Kind}} <span class="badge">{{.Kind}}</span>{{end}}</td>
+        <td>{{.DocType}}</td>
+        <td>{{size .Size}}</td>
+        <td>{{if .HasText}}<a href="/api/files/{{.ID}}/text">yes</a>{{else}}<span class="muted">–</span>{{end}}</td>
+        <td>{{if eq .Source "own"}}
+            <form method="post" action="/files/{{.ID}}/delete">
+                <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">
+                <button class="ghost">delete</button>
+            </form>
+        {{end}}</td>
+    </tr>
+    {{else}}
+    <tr><td colspan="5" class="muted">No files.</td></tr>
+    {{end}}
+    </tbody>
+</table>
+{{end}}
+
+{{if not .Area.ReadOnly}}
+<div class="cards" style="margin-top:1rem">
+    <form method="post" action="/modules/{{.Module.ID}}/contents" class="card">
+        <h3>New entry</h3>
+        <input type="hidden" name="area" value="{{.Area.Key}}">
+        <input type="hidden" name="return_to" value="/modules/{{.Module.ID}}?area={{.Area.Key}}">
+        <div class="row">
+            <input name="title" placeholder="Title" required style="flex:1">
+            {{if .Area.Kinds}}
+            <select name="kind">{{range .Area.Kinds}}<option value="{{.}}">{{.}}</option>{{end}}</select>
+            {{else}}
+            <input name="kind" placeholder="Kind (optional)">
+            {{end}}
+        </div>
+        <textarea name="body" placeholder="Markdown" style="min-height:8rem"></textarea>
+        <button>Create</button>
+    </form>
+
+    {{if .Area.AllowsFiles}}
+    <form method="post" action="/modules/{{.Module.ID}}/upload" enctype="multipart/form-data" class="card">
+        <h3>Upload file</h3>
+        <input type="hidden" name="area" value="{{.Area.Key}}">
+        <input type="hidden" name="return_to" value="/modules/{{.Module.ID}}?area={{.Area.Key}}">
+        <div class="row">
+            <input type="file" name="file" required style="flex:1">
+            {{if .Area.Kinds}}
+            <select name="kind">{{range .Area.Kinds}}<option value="{{.}}">{{.}}</option>{{end}}</select>
+            {{end}}
+        </div>
+        <button>Upload</button>
+    </form>
+    {{end}}
+</div>
+{{end}}
+
+{{if .Contents}}
+<div class="cards" style="margin-top:1rem">
+    {{range .Contents}}
+    <div class="card">
+        <div class="row" style="justify-content:space-between">
+            <h3>{{.Title}}</h3>
+            <div class="row">
+                {{if .Kind}}<span class="badge">{{.Kind}}</span>{{end}}
+                {{if .IsAI}}<span class="badge ai">AI</span>{{end}}
+                <span class="badge">v{{.Version}}</span>
+            </div>
+        </div>
+        <div class="muted">{{.GeneratedBy}} · {{.UpdatedAt}}</div>
+        <div class="prose">{{md .BodyMD}}</div>
+        <form method="post" action="/contents/{{.ID}}/delete">
+            <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">
+            <button class="ghost">delete</button>
+        </form>
+    </div>
+    {{end}}
+</div>
+{{end}}

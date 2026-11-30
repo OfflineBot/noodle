@@ -1,0 +1,208 @@
+// Package sync pulls courses and files from Moodle into the local store.
+package sync
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+
+	"github.com/OfflineBot/noodle/backend/service/areas"
+	"github.com/OfflineBot/noodle/backend/service/extract"
+	"github.com/OfflineBot/noodle/backend/service/filestore"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
+	"github.com/OfflineBot/noodle/backend/store"
+)
+
+// ErrAlreadyRunning is returned when a sync is requested while one is running.
+var ErrAlreadyRunning = errors.New("a sync is already running")
+
+type Service struct {
+	db    *sql.DB
+	src   moodle.Source
+	files *filestore.Store
+
+	mu      sync.Mutex
+	running bool
+	wake    chan struct{}
+}
+
+type Stats struct {
+	Added   int
+	Updated int
+	Deleted int
+}
+
+func New(db *sql.DB, src moodle.Source, files *filestore.Store) *Service {
+	return &Service{db: db, src: src, files: files, wake: make(chan struct{}, 1)}
+}
+
+func (s *Service) Running() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running
+}
+
+// Run performs one sync; parallel runs are rejected instead of queued.
+func (s *Service) Run(trigger string) (Stats, error) {
+	s.mu.Lock()
+	if s.running {
+		s.mu.Unlock()
+		return Stats{}, ErrAlreadyRunning
+	}
+	s.running = true
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		s.running = false
+		s.mu.Unlock()
+	}()
+
+	runID, err := store.StartSyncRun(s.db, trigger)
+	if err != nil {
+		return Stats{}, err
+	}
+	slog.Info("sync started", "run", runID, "trigger", trigger)
+
+	stats, syncErr := s.sync()
+	if err := store.FinishSyncRun(s.db, runID, stats.Added, stats.Updated, stats.Deleted, syncErr); err != nil {
+		slog.Error("sync run not recorded", "run", runID, "err", err)
+	}
+	if syncErr != nil {
+		slog.Error("sync failed", "run", runID, "err", syncErr)
+		return stats, syncErr
+	}
+	slog.Info("sync finished", "run", runID, "added", stats.Added, "updated", stats.Updated, "deleted", stats.Deleted)
+	return stats, nil
+}
+
+func (s *Service) sync() (Stats, error) {
+	var stats Stats
+
+	courses, err := s.src.Courses()
+	if err != nil {
+		return stats, fmt.Errorf("list courses: %w", err)
+	}
+
+	for _, course := range courses {
+		moduleID, err := store.UpsertModule(s.db, course.ID, course.Name, course.Shortname, course.Semester)
+		if err != nil {
+			return stats, err
+		}
+		if err := s.syncModule(moduleID, course, &stats); err != nil {
+			return stats, err
+		}
+	}
+	return stats, nil
+}
+
+func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) error {
+	remote, err := s.src.Files(course.ID)
+	if err != nil {
+		return fmt.Errorf("list files of course %d: %w", course.ID, err)
+	}
+
+	known, err := store.ListMoodleFiles(s.db, moduleID)
+	if err != nil {
+		return err
+	}
+	byURL := make(map[string]store.File, len(known))
+	for _, f := range known {
+		byURL[f.MoodleURL] = f
+	}
+
+	seen := make(map[int]bool, len(remote))
+	for _, rf := range remote {
+		existing, isKnown := byURL[rf.URL]
+		if isKnown {
+			seen[existing.ID] = true
+			if existing.MoodleModified == rf.Modified {
+				if err := store.TouchFile(s.db, existing.ID); err != nil {
+					return err
+				}
+				continue
+			}
+		}
+
+		saved, err := s.download(moduleID, rf)
+		if err != nil {
+			slog.Warn("file skipped", "module", moduleID, "file", rf.Name, "err", err)
+			continue
+		}
+
+		row := store.File{
+			ModuleID:       moduleID,
+			Source:         "moodle",
+			Area:           areas.Original,
+			Filename:       rf.Name,
+			RelPath:        saved.RelPath,
+			Mime:           rf.Mime,
+			DocType:        moodle.DocType(rf.Mime),
+			Size:           saved.Size,
+			SHA256:         saved.SHA256,
+			MoodleURL:      rf.URL,
+			MoodleModified: rf.Modified,
+		}
+
+		switch {
+		case !isKnown:
+			id, err := store.InsertFile(s.db, row)
+			if err != nil {
+				return err
+			}
+			seen[id] = true
+			stats.Added++
+			s.extract(id, saved.RelPath, rf.Mime, rf.Name)
+		case existing.SHA256 == saved.SHA256:
+			// Only the Moodle timestamp moved; the content is unchanged.
+			if err := store.ReplaceFile(s.db, existing.ID, row); err != nil {
+				return err
+			}
+		default:
+			if err := store.ReplaceFile(s.db, existing.ID, row); err != nil {
+				return err
+			}
+			if err := store.DeleteGeneratedContents(s.db, existing.ID); err != nil {
+				return err
+			}
+			stats.Updated++
+			s.extract(existing.ID, saved.RelPath, rf.Mime, rf.Name)
+		}
+	}
+
+	for _, f := range known {
+		if seen[f.ID] {
+			continue
+		}
+		if err := s.files.Remove(f.RelPath); err != nil {
+			slog.Warn("file not removed from disk", "path", f.RelPath, "err", err)
+		}
+		if err := store.DeleteFile(s.db, f.ID); err != nil {
+			return err
+		}
+		stats.Deleted++
+		slog.Info("original deleted", "module", moduleID, "file", f.Filename)
+	}
+	return nil
+}
+
+func (s *Service) download(moduleID int, rf moodle.File) (filestore.Saved, error) {
+	body, err := s.src.Download(rf)
+	if err != nil {
+		return filestore.Saved{}, fmt.Errorf("download %s: %w", rf.Name, err)
+	}
+	defer body.Close()
+	return s.files.Save(moduleID, areas.Original, rf.Name, body)
+}
+
+// extract stores the searchable text of a file; unsupported types are skipped.
+func (s *Service) extract(fileID int, relPath, mime, filename string) {
+	path, err := s.files.Path(relPath)
+	if err != nil {
+		slog.Warn("extraction skipped", "file", filename, "err", err)
+		return
+	}
+	extract.Store(s.db, fileID, path, mime, filename)
+}

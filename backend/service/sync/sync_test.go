@@ -1,0 +1,172 @@
+package sync
+
+import (
+	"bytes"
+	"io"
+	"testing"
+
+	"github.com/OfflineBot/noodle/backend/service/areas"
+	"github.com/OfflineBot/noodle/backend/service/filestore"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
+	"github.com/OfflineBot/noodle/backend/store"
+)
+
+// fakeSource is a Moodle source the test can change between runs.
+type fakeSource struct {
+	files  []moodle.File
+	bodies map[string]string
+}
+
+func (f *fakeSource) Courses() ([]moodle.Course, error) {
+	return []moodle.Course{{ID: 1, Name: "Datenbanken", Shortname: "DB", Semester: "WiSe 2026/2027"}}, nil
+}
+
+func (f *fakeSource) Files(int) ([]moodle.File, error) { return f.files, nil }
+
+func (f *fakeSource) Download(file moodle.File) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader([]byte(f.bodies[file.URL]))), nil
+}
+
+func newService(t *testing.T, src moodle.Source) (*Service, *filestore.Store) {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+
+	files, err := filestore.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(db, src, files), files
+}
+
+func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
+	src := &fakeSource{
+		files: []moodle.File{
+			{Name: "skript.txt", URL: "https://m/1/skript.txt", Mime: "text/plain", Modified: 100},
+			{Name: "uebung.txt", URL: "https://m/1/uebung.txt", Mime: "text/plain", Modified: 100},
+		},
+		bodies: map[string]string{
+			"https://m/1/skript.txt": "Normalformen",
+			"https://m/1/uebung.txt": "Aufgabe 1",
+		},
+	}
+	service, _ := newService(t, src)
+
+	stats, err := service.Run("manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Added != 2 {
+		t.Fatalf("added = %d, want 2", stats.Added)
+	}
+
+	// A second run must not duplicate anything.
+	stats, err = service.Run("manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats != (Stats{}) {
+		t.Fatalf("second run changed data: %+v", stats)
+	}
+
+	module, err := store.GetModule(service.db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if module.FileCount != 2 {
+		t.Fatalf("file count = %d, want 2", module.FileCount)
+	}
+
+	// The extracted text is searchable.
+	hits, err := store.Search(service.db, "Normalformen", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].Area != areas.Original {
+		t.Fatalf("unexpected hits %+v", hits)
+	}
+
+	// Changed in Moodle: the old version is replaced, derived content dropped.
+	files, err := store.ListFiles(service.db, module.ID, areas.Original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var skriptID int
+	for _, f := range files {
+		if f.Filename == "skript.txt" {
+			skriptID = f.ID
+		}
+	}
+	derivedID, err := store.CreateContent(service.db, store.Content{
+		ModuleID: module.ID, Area: areas.AI, Title: "Zusammenfassung",
+		BodyMD: "alt", IsAI: true, GeneratedBy: "agent", SourceFiles: []int{skriptID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	src.files[0].Modified = 200
+	src.bodies["https://m/1/skript.txt"] = "Normalformen und Transaktionen"
+	stats, err = service.Run("manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Updated != 1 {
+		t.Fatalf("updated = %d, want 1", stats.Updated)
+	}
+	if _, err := store.GetContent(service.db, derivedID); err == nil {
+		t.Fatal("content derived from the changed original must be gone")
+	}
+	text, err := store.GetExtraction(service.db, skriptID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text != "Normalformen und Transaktionen" {
+		t.Fatalf("extraction not refreshed: %q", text)
+	}
+
+	// Removed in Moodle: deleted locally, for good.
+	src.files = src.files[:1]
+	stats, err = service.Run("manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Deleted != 1 {
+		t.Fatalf("deleted = %d, want 1", stats.Deleted)
+	}
+	files, err = store.ListFiles(service.db, module.ID, areas.Original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("file count after delete = %d, want 1", len(files))
+	}
+	if hits, err := store.Search(service.db, "Aufgabe", 0, 10); err != nil || len(hits) != 0 {
+		t.Fatalf("search index not cleaned: hits=%+v err=%v", hits, err)
+	}
+}
+
+func TestOwnContentSurvivesSync(t *testing.T) {
+	src := &fakeSource{bodies: map[string]string{}}
+	service, _ := newService(t, src)
+	if _, err := service.Run("manual"); err != nil {
+		t.Fatal(err)
+	}
+
+	noteID, err := store.CreateContent(service.db, store.Content{
+		ModuleID: 1, Area: areas.Own, Kind: areas.KindNote, Title: "Notiz", BodyMD: "wichtig",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Run("manual"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetContent(service.db, noteID); err != nil {
+		t.Fatalf("own content must survive a sync: %v", err)
+	}
+}

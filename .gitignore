@@ -1,0 +1,4 @@
+data/
+.env
+backend/config.json
+backend/noodle
