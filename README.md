@@ -123,7 +123,9 @@ sync logs in again by itself and stores the new one.
 ## Module areas
 
 Every area holds files. The originals come from Moodle; the other areas hold
-markdown files that the user or an agent writes, plus uploads.
+markdown files that the user or an agent writes, plus uploads. In the frontend a
+markdown file opens in an editor with live preview, where its title can be
+changed as well; writing the same title again overwrites that file.
 
 | Key | Area | Written by |
 |---|---|---|
@@ -232,6 +234,8 @@ as the sync section describes.
 - A course that disappears from Moodle keeps its module, so the notes and uploads
   that belong to it survive.
 - The scheduler skips its run while no Moodle connection is set up.
+- After a restart or redeploy, a sync runs ten seconds later when the last one is
+  older than the interval, so a fresh deployment is not stale for 30 minutes.
 - A manual sync starts in the background and the frontend shows the current step
   while Moodle is being read, which takes a while on a real instance.
 

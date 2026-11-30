@@ -41,8 +41,41 @@ func (s *Service) SetInterval(minutes int) error {
 	return nil
 }
 
+// dueAtStartup reports whether the last sync is older than one interval, so a
+// restart does not leave the data stale for a whole interval.
+func (s *Service) dueAtStartup(interval time.Duration) bool {
+	if s.Ready() != nil {
+		return false
+	}
+	run, ok, err := s.LastRun()
+	if err != nil {
+		return false
+	}
+	if !ok {
+		return true
+	}
+	started, err := time.Parse(time.DateTime, run.StartedAt)
+	if err != nil {
+		return false
+	}
+	return time.Since(started.UTC()) >= interval
+}
+
 // StartScheduler syncs in the background until ctx is cancelled.
 func (s *Service) StartScheduler(ctx context.Context, fallback time.Duration) {
+	go func() {
+		if s.dueAtStartup(s.Interval(fallback)) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(10 * time.Second):
+			}
+			if err := s.Start("scheduler"); err != nil {
+				slog.Debug("startup sync not started", "reason", err)
+			}
+		}
+	}()
+
 	go func() {
 		for {
 			interval := s.Interval(fallback)

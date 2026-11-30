@@ -78,6 +78,7 @@ func TestTemplatesRender(t *testing.T) {
 		{name: "fragments/sync", data: map[string]any{"Sync": running}},
 		{name: "fragments/sync", data: map[string]any{"Sync": idle}},
 		{name: "login", data: map[string]any{"Error": "wrong password"}},
+		{name: "error", data: map[string]any{"Code": 404, "Message": "not found"}},
 	}
 
 	for _, page := range pages {

@@ -44,7 +44,8 @@ func (h *Handler) createMarkdown(c *fiber.Ctx) error {
 	return back(c, fmt.Sprintf("/modules/%d?area=%s", moduleID, area))
 }
 
-// saveFile stores the edited body of a markdown file under the same title.
+// saveFile stores the edited markdown. A changed title renames the file, so no
+// copy under the old name is left behind.
 func (h *Handler) saveFile(c *fiber.Ctx) error {
 	fileID, err := id(c)
 	if err != nil {
@@ -54,18 +55,27 @@ func (h *Handler) saveFile(c *fiber.Ctx) error {
 	if err != nil {
 		return fail(err)
 	}
-	if _, err := h.Content.WriteMarkdown(content.Markdown{
+	title := c.FormValue("title", file.Title)
+
+	newID, err := h.Content.WriteMarkdown(content.Markdown{
 		ModuleID:    file.ModuleID,
 		Area:        file.Area,
 		Kind:        file.Kind,
-		Title:       file.Title,
+		Title:       title,
 		BodyMD:      c.FormValue("body"),
 		GeneratedBy: "user",
+		IsAI:        file.IsAI,
 		SourceFiles: file.SourceFiles,
-	}); err != nil {
+	})
+	if err != nil {
 		return fail(err)
 	}
-	return back(c, fmt.Sprintf("/modules/%d?area=%s", file.ModuleID, file.Area))
+	if newID != fileID {
+		if err := h.Content.Delete(fileID); err != nil {
+			return fail(err)
+		}
+	}
+	return back(c, fmt.Sprintf("/files/%d/text", newID))
 }
 
 func (h *Handler) upload(c *fiber.Ctx) error {
