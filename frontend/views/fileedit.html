@@ -7,8 +7,8 @@
 </header>
 
 <form method="post" action="/files/{{.File.ID}}" class="split">
-    <input type="hidden" name="return_to" value="/files/{{.File.ID}}/text">
     <div>
+        <input name="title" value="{{.File.Title}}" placeholder="Title" required>
         <textarea name="body" data-preview autofocus>{{.Body}}</textarea>
         <button>Save</button>
     </div>

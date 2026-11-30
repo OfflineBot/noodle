@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/gofiber/fiber/v2"
@@ -114,10 +115,13 @@ func errorHandler(c *fiber.Ctx, err error) error {
 	if fiberErr != nil {
 		message = fiberErr.Message
 	}
-	if len(c.Path()) >= 4 && c.Path()[:4] == "/api" {
+	if strings.HasPrefix(c.Path(), "/api") || strings.HasPrefix(c.Path(), "/mcp") {
 		return c.Status(code).JSON(fiber.Map{"error": message})
 	}
-	return c.Status(code).SendString(message)
+	if err := c.Status(code).Render("error", fiber.Map{"Code": code, "Message": message}); err != nil {
+		return c.Status(code).SendString(message)
+	}
+	return nil
 }
 
 func setupLogging(level string) {
