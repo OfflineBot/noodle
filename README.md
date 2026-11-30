@@ -23,7 +23,7 @@ backend/
   service/
     areas/              registry of the five module areas
     content/            writes the files of the writable areas
-    extract/            file text extraction (text, html, pdf, docx, pptx)
+    extract/            file text extraction (text, html, pdf, docx, pptx, images)
     filestore/          original files on disk, path traversal safe
     moodle/             MoodleSource interface, client, mock, stored account
     sync/               sync logic and scheduler
@@ -119,6 +119,13 @@ sync logs in again by itself and stores the new one.
 - Tokens and the password are compared as SHA-256 hashes in constant time.
 - Rate limit of 120 requests per minute on `/api`, `/mcp` and `/login`.
 - File access is restricted to the file root; stored names are sanitised.
+
+## Text extraction
+
+Part of preparing a file, never a change to it: text, markdown, html, pdf, docx
+and pptx are read directly, photographed or scanned pages (png, jpg, tiff) go
+through tesseract, which the image installs with German and English data. A
+scanned pdf without a text layer is not run through OCR.
 
 ## Module areas
 

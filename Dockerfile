@@ -6,7 +6,10 @@ COPY backend ./backend
 RUN cd backend && CGO_ENABLED=0 go build -trimpath -o /out/noodle .
 
 FROM alpine:3.22
-RUN adduser -D -u 10001 noodle && mkdir -p /data && chown noodle:noodle /data
+# tesseract reads photographed or scanned old exams; without it such uploads
+# simply carry no text.
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng \
+    && adduser -D -u 10001 noodle && mkdir -p /data && chown noodle:noodle /data
 COPY --from=build /out/noodle /app/noodle
 COPY frontend /app/frontend
 ENV DS_ADDR=0.0.0.0:19080 \
