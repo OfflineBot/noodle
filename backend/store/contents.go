@@ -7,19 +7,19 @@ import (
 )
 
 type Content struct {
-	ID          int
-	ModuleID    int
-	Area        string
-	Kind        string
-	Title       string
-	BodyMD      string
-	Version     int
-	IsAI        bool
-	GeneratedBy string
-	FileID      *int
-	SourceFiles []int
-	CreatedAt   string
-	UpdatedAt   string
+	ID          int    `json:"id"`
+	ModuleID    int    `json:"module_id"`
+	Area        string `json:"area"`
+	Kind        string `json:"kind"`
+	Title       string `json:"title"`
+	BodyMD      string `json:"body_md"`
+	Version     int    `json:"version"`
+	IsAI        bool   `json:"is_ai"`
+	GeneratedBy string `json:"generated_by"`
+	FileID      *int   `json:"file_id"`
+	SourceFiles []int  `json:"source_files"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
 }
 
 const contentColumns = `c.id, c.module_id, c.area, c.kind, c.title, c.body_md, c.version,

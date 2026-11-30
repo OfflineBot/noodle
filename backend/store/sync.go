@@ -7,15 +7,15 @@ import (
 )
 
 type SyncRun struct {
-	ID         int
-	Trigger    string
-	Status     string
-	StartedAt  string
-	FinishedAt *string
-	Added      int
-	Updated    int
-	Deleted    int
-	Message    string
+	ID         int     `json:"id"`
+	Trigger    string  `json:"trigger"`
+	Status     string  `json:"status"`
+	StartedAt  string  `json:"started_at"`
+	FinishedAt *string `json:"finished_at"`
+	Added      int     `json:"added"`
+	Updated    int     `json:"updated"`
+	Deleted    int     `json:"deleted"`
+	Message    string  `json:"message"`
 }
 
 func StartSyncRun(db *sql.DB, trigger string) (int, error) {

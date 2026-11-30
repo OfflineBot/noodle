@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"github.com/OfflineBot/noodle/backend/config"
+	"github.com/OfflineBot/noodle/backend/routes/mcp"
 )
 
 const sessionCookie = "ds_session"
@@ -17,6 +18,22 @@ func hash(s string) [32]byte { return sha256.Sum256([]byte(s)) }
 func sameSecret(a, b string) bool {
 	ha, hb := hash(a), hash(b)
 	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
+}
+
+// tokenRole tells the MCP server which role a bearer token acts in.
+func tokenRole(cfg config.Config) func(string) mcp.Role {
+	return func(token string) mcp.Role {
+		switch {
+		case token == "":
+			return mcp.RoleNone
+		case sameSecret(token, cfg.WriteToken):
+			return mcp.RoleWrite
+		case sameSecret(token, cfg.ReadToken):
+			return mcp.RoleRead
+		default:
+			return mcp.RoleNone
+		}
+	}
 }
 
 // tokenAuth protects the API and MCP endpoints: reading needs the read token,
