@@ -1,0 +1,124 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/template/html/v2"
+
+	"github.com/OfflineBot/noodle/backend/config"
+	"github.com/OfflineBot/noodle/backend/routes"
+	"github.com/OfflineBot/noodle/backend/routes/web"
+	"github.com/OfflineBot/noodle/backend/service/content"
+	"github.com/OfflineBot/noodle/backend/service/filestore"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
+	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
+	"github.com/OfflineBot/noodle/backend/store"
+)
+
+func main() {
+	configPath := flag.String("config", "config.json", "path to the configuration file")
+	flag.Parse()
+
+	if err := run(*configPath); err != nil {
+		slog.Error("startup failed", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(configPath string) error {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return err
+	}
+	setupLogging(cfg.LogLevel)
+
+	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
+		return err
+	}
+	db, err := store.Open(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	files, err := filestore.New(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+
+	source := moodleSource(cfg)
+	syncService := syncsvc.New(db, source, files)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	syncService.StartScheduler(ctx, cfg.SyncInterval)
+
+	engine := html.New(filepath.Join(cfg.FrontendDir, "views"), ".html")
+	engine.AddFunc("md", web.Markdown)
+	engine.AddFunc("size", web.Size)
+	app := fiber.New(fiber.Config{
+		Views:                 engine,
+		DisableStartupMessage: true,
+		ErrorHandler:          errorHandler,
+		BodyLimit:             256 * 1024 * 1024,
+	})
+	routes.Register(app, routes.Deps{
+		Cfg:     cfg,
+		DB:      db,
+		Files:   files,
+		Content: content.New(db, files),
+		Sync:    syncService,
+	})
+
+	go func() {
+		<-ctx.Done()
+		slog.Info("shutting down")
+		if err := app.Shutdown(); err != nil {
+			slog.Error("shutdown failed", "err", err)
+		}
+	}()
+
+	slog.Info("listening", "addr", cfg.Addr, "moodle_mock", cfg.Moodle.Mock)
+	return app.Listen(cfg.Addr)
+}
+
+func moodleSource(cfg config.Config) moodle.Source {
+	if cfg.Moodle.Mock {
+		return moodle.NewMock()
+	}
+	return moodle.NewClient(cfg.Moodle.BaseURL, cfg.Moodle.Token)
+}
+
+func errorHandler(c *fiber.Ctx, err error) error {
+	code := fiber.StatusInternalServerError
+	var fiberErr *fiber.Error
+	if e, ok := err.(*fiber.Error); ok {
+		code, fiberErr = e.Code, e
+	}
+	if code >= fiber.StatusInternalServerError {
+		slog.Error("request failed", "path", c.Path(), "err", err)
+	}
+	message := err.Error()
+	if fiberErr != nil {
+		message = fiberErr.Message
+	}
+	if len(c.Path()) >= 4 && c.Path()[:4] == "/api" {
+		return c.Status(code).JSON(fiber.Map{"error": message})
+	}
+	return c.Status(code).SendString(message)
+}
+
+func setupLogging(level string) {
+	var l slog.Level
+	if err := l.UnmarshalText([]byte(level)); err != nil {
+		l = slog.LevelInfo
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: l})))
+}

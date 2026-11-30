@@ -1,0 +1,118 @@
+// Package filestore keeps the original files on disk, below one root directory.
+package filestore
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+type Store struct {
+	root string
+}
+
+func New(dataDir string) (*Store, error) {
+	root := filepath.Join(dataDir, "files")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return nil, fmt.Errorf("create file root: %w", err)
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("resolve file root: %w", err)
+	}
+	return &Store{root: abs}, nil
+}
+
+type Saved struct {
+	RelPath string
+	SHA256  string
+	Size    int64
+}
+
+// Save writes the stream below <module>/<area>/ and reports hash and size.
+func (s *Store) Save(moduleID int, area, filename string, r io.Reader) (Saved, error) {
+	dir := filepath.Join(strconv.Itoa(moduleID), safeName(area))
+	if err := os.MkdirAll(filepath.Join(s.root, dir), 0o755); err != nil {
+		return Saved{}, fmt.Errorf("create directory %s: %w", dir, err)
+	}
+
+	relPath := filepath.Join(dir, safeName(filename))
+	abs, err := s.Path(relPath)
+	if err != nil {
+		return Saved{}, err
+	}
+
+	file, err := os.Create(abs)
+	if err != nil {
+		return Saved{}, fmt.Errorf("create %s: %w", relPath, err)
+	}
+	defer file.Close()
+
+	sum := sha256.New()
+	size, err := io.Copy(io.MultiWriter(file, sum), r)
+	if err != nil {
+		os.Remove(abs)
+		return Saved{}, fmt.Errorf("write %s: %w", relPath, err)
+	}
+	return Saved{RelPath: relPath, SHA256: hex.EncodeToString(sum.Sum(nil)), Size: size}, nil
+}
+
+// Path resolves a stored relative path and refuses anything outside the root.
+func (s *Store) Path(relPath string) (string, error) {
+	abs := filepath.Join(s.root, filepath.Clean("/"+relPath))
+	if abs != s.root && !strings.HasPrefix(abs, s.root+string(os.PathSeparator)) {
+		return "", fmt.Errorf("path %q is outside the file root", relPath)
+	}
+	return abs, nil
+}
+
+func (s *Store) Open(relPath string) (*os.File, error) {
+	abs, err := s.Path(relPath)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.Open(abs)
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", relPath, err)
+	}
+	return file, nil
+}
+
+func (s *Store) Remove(relPath string) error {
+	abs, err := s.Path(relPath)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(abs); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove %s: %w", relPath, err)
+	}
+	return nil
+}
+
+// safeName keeps file names printable and free of separators.
+func safeName(name string) string {
+	name = filepath.Base(strings.TrimSpace(name))
+	if name == "." || name == ".." || name == string(os.PathSeparator) {
+		return "unnamed"
+	}
+	cleaned := strings.Map(func(r rune) rune {
+		switch {
+		case r == '.' || r == '-' || r == '_':
+			return r
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			return r
+		default:
+			return '_'
+		}
+	}, name)
+	if cleaned == "" {
+		return "unnamed"
+	}
+	return cleaned
+}

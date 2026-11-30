@@ -1,0 +1,22 @@
+<header class="top">
+    <h1>Search: {{.Query}}</h1>
+    <span class="muted">{{len .Hits}} hits</span>
+</header>
+
+{{if .Hits}}
+<table>
+    <thead><tr><th>Module</th><th>Area</th><th>Title</th><th>Match</th></tr></thead>
+    <tbody>
+    {{range .Hits}}
+    <tr>
+        <td><a href="/modules/{{.ModuleID}}?area={{.Area}}">#{{.ModuleID}}</a></td>
+        <td><span class="badge">{{.Area}}</span></td>
+        <td>{{.Title}}</td>
+        <td class="muted">{{.Snippet}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+</table>
+{{else}}
+<p class="muted">No hits.</p>
+{{end}}
