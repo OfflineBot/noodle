@@ -111,5 +111,6 @@ cookie `POST /api/login` sets from the website password. Errors come back as
 | `GET` `PUT` `DELETE` | `/moodle` | connection status, store it, or drop it |
 | `POST` | `/moodle/check` | test the connection step by step |
 | `GET` | `/mcp` | the token and the tool names - **token** |
+| `GET` | `/stats` | how often each MCP tool was called, visitors per day - **token** |
 | `GET` | `/logs?limit=` | the stored log |
 | `GET` | `/healthz` | |

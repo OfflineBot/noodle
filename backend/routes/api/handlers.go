@@ -1,6 +1,8 @@
 package api
 
 import (
+	"time"
+
 	"github.com/gofiber/fiber/v2"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
@@ -493,6 +495,38 @@ func (h *Handler) runSync(c *fiber.Ctx) error {
 		return fail(err)
 	}
 	return c.Status(fiber.StatusAccepted).JSON(fiber.Map{"started": true})
+}
+
+// stats is the bookkeeping: how often each MCP tool was called, and how many
+// people looked at this. Only for a caller that holds the token.
+func (h *Handler) stats(c *fiber.Ctx) error {
+	if full, _ := c.Locals(FullAccess).(bool); !full {
+		return fiber.NewError(fiber.StatusForbidden, "needs the token")
+	}
+	tools, err := store.ToolCalls(h.DB)
+	if err != nil {
+		return fail(err)
+	}
+	days, err := store.VisitDays(h.DB, 14)
+	if err != nil {
+		return fail(err)
+	}
+	calls := 0
+	for _, t := range tools {
+		calls += t.Calls
+	}
+	today := store.VisitDay{}
+	if len(days) > 0 && days[0].Day == time.Now().UTC().Format(time.DateOnly) {
+		today = days[0]
+	}
+	return c.JSON(fiber.Map{
+		"since":          store.StatsSince(h.DB),
+		"mcp_calls":      calls,
+		"tools":          tools,
+		"visitors_today": today.Visitors,
+		"hits_today":     today.Hits,
+		"days":           days,
+	})
 }
 
 // mcpTokens lets the settings page show a ready MCP setup. Only a caller that

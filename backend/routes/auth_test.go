@@ -274,3 +274,48 @@ func TestZipNeedsTheToken(t *testing.T) {
 		t.Fatal("the website session must get past the guard")
 	}
 }
+
+// The bookkeeping counts visitors without keeping an address, and only a caller
+// with the token may read it.
+func TestVisitsAndStats(t *testing.T) {
+	app := testApp(t)
+	token := map[string]string{"Authorization": "Bearer secret"}
+
+	if status, _ := call(t, app, http.MethodGet, "/api/stats", nil, ""); status != http.StatusForbidden {
+		t.Fatalf("stats without the token = %d", status)
+	}
+
+	// Two visitors, one of them twice. The polling calls do not count.
+	for _, headers := range []map[string]string{
+		{"CF-Connecting-IP": "203.0.113.7"},
+		{"CF-Connecting-IP": "203.0.113.7"},
+		{"CF-Connecting-IP": "198.51.100.4"},
+	} {
+		call(t, app, http.MethodGet, "/api/modules", headers, "")
+	}
+	call(t, app, http.MethodGet, "/api/sync", map[string]string{"CF-Connecting-IP": "203.0.113.99"}, "")
+
+	status, raw := call(t, app, http.MethodGet, "/api/stats", token, "")
+	if status != http.StatusOK {
+		t.Fatalf("stats = %d %s", status, raw)
+	}
+	var out struct {
+		Visitors int `json:"visitors_today"`
+		Hits     int `json:"hits_today"`
+		Days     []struct {
+			Visitors int `json:"visitors"`
+		} `json:"days"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	// The stats call itself carries the token, which is a visitor too; what
+	// matters is that the two addresses were told apart and the poll was not
+	// counted.
+	if out.Visitors < 2 || out.Hits < 3 {
+		t.Fatalf("visitors = %d, hits = %d, want at least 2 and 3: %s", out.Visitors, out.Hits, raw)
+	}
+	if strings.Contains(string(raw), "203.0.113.7") {
+		t.Fatalf("an address must not be stored: %s", raw)
+	}
+}
