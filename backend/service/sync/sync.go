@@ -169,13 +169,22 @@ func (s *Service) sync() (Stats, error) {
 		if err != nil {
 			return stats, err
 		}
-		if s.examInfo != nil {
-			if err := s.examInfo(moduleID); err != nil {
-				return stats, err
-			}
-		}
 		if err := s.syncModule(moduleID, course, &stats); err != nil {
 			return stats, err
+		}
+	}
+	// Every module carries the file about its exam, the ended courses included:
+	// those are the ones whose old exams one studies. They never reach the loop
+	// above, which pulls only what Moodle still runs.
+	if s.examInfo != nil {
+		modules, err := store.ListModules(s.db)
+		if err != nil {
+			return stats, err
+		}
+		for _, module := range modules {
+			if err := s.examInfo(module.ID); err != nil {
+				return stats, err
+			}
 		}
 	}
 	return stats, nil

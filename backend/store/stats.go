@@ -76,6 +76,18 @@ func VisitDays(db *sql.DB, days int) ([]VisitDay, error) {
 	return out, rows.Err()
 }
 
+// Visitors counts everyone who ever came and every request they made. The
+// visitor is a hash of the address, so the same person on the same day counts
+// once; across days they count again, which is why "visitors" is days-with-a-
+// visitor, not people.
+func Visitors(db *sql.DB) (visitors, hits int, err error) {
+	row := db.QueryRow(`SELECT count(DISTINCT visitor), coalesce(sum(hits), 0) FROM visits`)
+	if err := row.Scan(&visitors, &hits); err != nil {
+		return 0, 0, fmt.Errorf("visitors: %w", err)
+	}
+	return visitors, hits, nil
+}
+
 // StatsSince is the first day anything was counted, so a number has a period.
 func StatsSince(db *sql.DB) string {
 	var day sql.NullString

@@ -529,6 +529,10 @@ func (h *Handler) stats(c *fiber.Ctx) error {
 	for _, t := range tools {
 		calls += t.Calls
 	}
+	visitors, hits, err := store.Visitors(h.DB)
+	if err != nil {
+		return fail(err)
+	}
 	today := store.VisitDay{}
 	if len(days) > 0 && days[0].Day == time.Now().UTC().Format(time.DateOnly) {
 		today = days[0]
@@ -537,6 +541,8 @@ func (h *Handler) stats(c *fiber.Ctx) error {
 		"since":          store.StatsSince(h.DB),
 		"mcp_calls":      calls,
 		"tools":          tools,
+		"visitors":       visitors,
+		"hits":           hits,
 		"visitors_today": today.Visitors,
 		"hits_today":     today.Hits,
 		"days":           days,

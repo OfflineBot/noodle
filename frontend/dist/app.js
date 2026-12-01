@@ -601,7 +601,8 @@ async function settings() {
     <div class="card">
       <h2>Usage <span class="muted small">since ${when(stats.since)}</span></h2>
       <p class="muted small">
-        ${stats.mcp_calls} MCP calls · ${stats.visitors_today} visitors today · ${stats.hits_today} requests today
+        ${stats.mcp_calls} MCP calls · ${stats.visitors} visitors · ${stats.hits} requests
+        <span class="muted">(today ${stats.visitors_today} / ${stats.hits_today})</span>
       </p>
       <table class="stats">${(stats.tools || []).map((t) => `
         <tr><td class="small">${esc(t.tool)}</td>
