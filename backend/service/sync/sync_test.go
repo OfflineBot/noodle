@@ -343,18 +343,25 @@ func TestSyncEnsuresExamInfo(t *testing.T) {
 	src := &fakeSource{bodies: map[string]string{}}
 	service, _ := newService(t, src)
 
-	asked := 0
+	asked := map[int]int{}
 	service.SetExamInfo(func(moduleID int) error {
-		asked++
-		if moduleID != 1 {
-			t.Errorf("module = %d", moduleID)
-		}
+		asked[moduleID]++
 		return nil
 	})
 	if _, err := service.Run("manual"); err != nil {
 		t.Fatal(err)
 	}
-	if asked != 1 {
-		t.Fatalf("asked %d times, want once per module", asked)
+	if len(asked) != 1 || asked[1] != 1 {
+		t.Fatalf("asked %v, want once for module 1", asked)
+	}
+
+	// A course Moodle has ended keeps its module and still gets the file: its
+	// old exams are exactly what one studies.
+	src.ended = true
+	if _, err := service.Run("manual"); err != nil {
+		t.Fatal(err)
+	}
+	if asked[1] != 2 {
+		t.Fatalf("asked %v, want the ended course covered too", asked)
 	}
 }
