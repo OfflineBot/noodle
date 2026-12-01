@@ -21,6 +21,7 @@ type Handler struct {
 	Content *content.Service
 	Sync    *syncsvc.Service
 	Account *moodle.Account
+	Moodle  *moodle.Client
 	// DefaultInterval is the sync interval from the configuration file.
 	DefaultInterval time.Duration
 }
@@ -53,6 +54,7 @@ func Register(r fiber.Router, h *Handler) {
 	r.Put("/settings", h.putSettings)
 
 	r.Get("/moodle", h.moodleStatus)
+	r.Post("/moodle/check", h.checkMoodle)
 	r.Put("/moodle", h.saveMoodle)
 	r.Delete("/moodle", h.clearMoodle)
 }

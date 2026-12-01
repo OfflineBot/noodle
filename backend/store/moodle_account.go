@@ -7,10 +7,11 @@ import (
 )
 
 // MoodleAccount is the stored Moodle connection. PasswordEnc stays encrypted
-// here; nothing outside service/moodle ever decrypts it.
+// here; nothing outside service/moodle ever decrypts it. Username is the Moodle
+// login name, which is not an email address at every university.
 type MoodleAccount struct {
 	BaseURL     string `json:"base_url"`
-	Email       string `json:"email"`
+	Username    string `json:"username"`
 	PasswordEnc string `json:"-"`
 	Token       string `json:"-"`
 	LastError   string `json:"last_error"`
@@ -19,9 +20,9 @@ type MoodleAccount struct {
 
 func GetMoodleAccount(db *sql.DB) (MoodleAccount, error) {
 	var a MoodleAccount
-	err := db.QueryRow(`SELECT base_url, email, password_enc, token, last_error, updated_at
+	err := db.QueryRow(`SELECT base_url, username, password_enc, token, last_error, updated_at
 		FROM moodle_account WHERE id = 1`).
-		Scan(&a.BaseURL, &a.Email, &a.PasswordEnc, &a.Token, &a.LastError, &a.UpdatedAt)
+		Scan(&a.BaseURL, &a.Username, &a.PasswordEnc, &a.Token, &a.LastError, &a.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrNotFound
 	}
@@ -32,16 +33,16 @@ func GetMoodleAccount(db *sql.DB) (MoodleAccount, error) {
 }
 
 func SaveMoodleAccount(db *sql.DB, a MoodleAccount) error {
-	_, err := db.Exec(`INSERT INTO moodle_account (id, base_url, email, password_enc, token, last_error)
+	_, err := db.Exec(`INSERT INTO moodle_account (id, base_url, username, password_enc, token, last_error)
 		VALUES (1, ?, ?, ?, ?, '')
 		ON CONFLICT (id) DO UPDATE SET
 			base_url = excluded.base_url,
-			email = excluded.email,
+			username = excluded.username,
 			password_enc = excluded.password_enc,
 			token = excluded.token,
 			last_error = '',
 			updated_at = datetime('now')`,
-		a.BaseURL, a.Email, a.PasswordEnc, a.Token)
+		a.BaseURL, a.Username, a.PasswordEnc, a.Token)
 	if err != nil {
 		return fmt.Errorf("save moodle account: %w", err)
 	}

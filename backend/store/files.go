@@ -30,8 +30,8 @@ type File struct {
 	SourceFiles    []int  `json:"source_files,omitempty"`
 }
 
-// Stored reports whether the bytes of this file are on disk; an archived
-// original that was never downloaded has a reserved path and no file.
+// Stored reports whether the bytes of this file are on disk; a file an earlier
+// release archived without downloading has a reserved path and no file.
 func (f File) Stored() bool { return f.RelPath != "" && f.SHA256 != "" }
 
 const fileColumns = `f.id, f.module_id, f.source, f.area, f.kind, f.filename, f.rel_path, f.mime,
@@ -254,13 +254,6 @@ func UpdateFileMeta(db *sql.DB, id int, title, kind string) error {
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
-	}
-	return nil
-}
-
-func DeleteExtraction(db *sql.DB, fileID int) error {
-	if _, err := db.Exec(`DELETE FROM extractions WHERE file_id = ?`, fileID); err != nil {
-		return fmt.Errorf("delete extraction of file %d: %w", fileID, err)
 	}
 	return nil
 }

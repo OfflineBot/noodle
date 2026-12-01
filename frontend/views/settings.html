@@ -1,50 +1,73 @@
 <header class="top">
     <h1>Settings</h1>
-    {{if .Saved}}<span class="status ok">saved</span>{{end}}
-    {{if .Error}}<span class="status error">{{.Error}}</span>{{end}}
+    <div class="row">
+        {{if .Saved}}<span class="status ok">saved</span>{{end}}
+        {{if .Error}}<span class="status error">{{.Error}}</span>{{end}}
+    </div>
 </header>
 
 <div class="cards">
-    <form method="post" action="/settings/moodle" class="card">
-        <h3>Moodle connection</h3>
+    <div class="card">
+        <h3>Moodle</h3>
         <div class="muted">
             {{if .Moodle.Configured}}
-            {{.Moodle.Email}} ·
+            {{.Moodle.Username}} ·
             {{if .Moodle.Connected}}<span class="status ok">connected</span>{{else}}<span class="status error">no token</span>{{end}}
             · {{.Moodle.UpdatedAt}}
             {{if .Moodle.LastError}}<div class="status error">{{.Moodle.LastError}}</div>{{end}}
             {{else}}
-            not configured
+            not connected
             {{end}}
-            {{if .MoodleMock}}<div class="status running">mock source active (DS_MOODLE_MOCK)</div>{{end}}
         </div>
-        <input name="base_url" value="{{.MoodleBaseURL}}" placeholder="https://moodle.example.de" required>
-        <input name="email" type="email" value="{{.Moodle.Email}}" placeholder="Email" required>
-        <input name="password" type="password" placeholder="{{if .Moodle.Configured}}Password (stored, not readable){{else}}Password{{end}}" required>
+        <form method="post" action="/settings/moodle">
+            <input name="base_url" value="{{.MoodleBaseURL}}" placeholder="https://moodle.example.de" required>
+            <div class="row">
+                <input name="username" value="{{.Username}}" placeholder="Username" autocomplete="username" required style="flex:1">
+                <input name="password" type="password" placeholder="Password" autocomplete="current-password" required style="flex:1">
+                <button>Save</button>
+            </div>
+        </form>
         <div class="row">
-            <button>Save &amp; connect</button>
-            <span class="muted">The password is stored encrypted and never shown again.</span>
+            <form method="post" action="/settings/moodle/check">
+                <button class="ghost">Check</button>
+            </form>
+            {{if .Moodle.Configured}}
+            <form method="post" action="/settings/moodle/disconnect">
+                <button class="ghost">Disconnect</button>
+            </form>
+            {{end}}
+            <span class="muted">Username, not email. The password is stored encrypted and never shown again.</span>
         </div>
-    </form>
+        {{if .Checks}}
+        <ul class="checks">
+            {{range .Checks}}
+            <li><span class="mark {{if .OK}}ok{{else}}bad{{end}}">{{if .OK}}✓{{else}}✗{{end}}</span>
+                <span>{{.Name}}</span><span class="muted">{{.Detail}}</span></li>
+            {{end}}
+        </ul>
+        {{end}}
+    </div>
 
     <form method="post" action="/settings/sync" class="card">
         <h3>Sync</h3>
-        <div class="row">
-            <input type="number" name="minutes" min="1" value="{{.Sync.Interval}}" style="width:6rem">
-            <span class="muted">minutes between syncs</span>
+        <div class="chips">
+            {{range .Intervals}}
+            <label>{{.Label}}<input type="radio" name="minutes" value="{{.Minutes}}" data-submit {{if .Active}}checked{{end}}></label>
+            {{end}}
         </div>
         <div class="row">
-            <input type="number" name="max_file_mb" min="0" value="{{.MaxFileMB}}" style="width:6rem">
-            <span class="muted">MB: larger originals are archived, not downloaded (0 = no limit)</span>
+            <span>Archive over</span>
+            <input type="number" name="max_file_mb" min="0" value="{{.MaxFileMB}}" style="width:5rem">
+            <span>MB</span>
+            <span class="muted">0 = off</span>
+            <button>Save</button>
         </div>
-        <button>Save</button>
+        <div class="muted">
+            {{if .Sync.LastRun}}
+            last run <span class="status {{.Sync.LastRun.Status}}">{{.Sync.LastRun.Status}}</span>
+            {{.Sync.LastRun.StartedAt}} · +{{.Sync.LastRun.Added}} ~{{.Sync.LastRun.Updated}} −{{.Sync.LastRun.Deleted}}
+            {{if .Sync.LastRun.Message}}<div class="status error">{{.Sync.LastRun.Message}}</div>{{end}}
+            {{else}}no sync yet{{end}}
+        </div>
     </form>
-
-    {{if .Moodle.Configured}}
-    <form method="post" action="/settings/moodle/disconnect" class="card">
-        <h3>Disconnect</h3>
-        <div class="muted">Removes email, password and token.</div>
-        <button class="ghost">Disconnect Moodle</button>
-    </form>
-    {{end}}
 </div>

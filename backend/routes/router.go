@@ -28,6 +28,7 @@ type Deps struct {
 	Content *content.Service
 	Sync    *syncsvc.Service
 	Account *moodle.Account
+	Moodle  *moodle.Client
 }
 
 func Register(app *fiber.App, d Deps) {
@@ -46,6 +47,7 @@ func Register(app *fiber.App, d Deps) {
 		Content:         d.Content,
 		Sync:            d.Sync,
 		Account:         d.Account,
+		Moodle:          d.Moodle,
 		DefaultInterval: d.Cfg.SyncInterval,
 	})
 
@@ -65,8 +67,8 @@ func Register(app *fiber.App, d Deps) {
 		Content:         d.Content,
 		Sync:            d.Sync,
 		Account:         d.Account,
+		Moodle:          d.Moodle,
 		MoodleBaseURL:   d.Cfg.Moodle.BaseURL,
-		MoodleMock:      d.Cfg.Moodle.Mock,
 		DefaultInterval: d.Cfg.SyncInterval,
 	})
 }

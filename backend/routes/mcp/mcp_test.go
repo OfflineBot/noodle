@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -15,6 +17,16 @@ import (
 	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 	"github.com/OfflineBot/noodle/backend/store"
 )
+
+// stubSource stands in for Moodle: these tests never sync, they only need a
+// source the services can hold on to.
+type stubSource struct{}
+
+func (stubSource) Courses() ([]moodle.Course, error) { return nil, nil }
+func (stubSource) Files(int) ([]moodle.File, error)  { return nil, nil }
+func (stubSource) Download(moodle.File) (io.ReadCloser, error) {
+	return nil, errors.New("no downloads in tests")
+}
 
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
@@ -34,7 +46,7 @@ func testHandler(t *testing.T) http.Handler {
 	}
 
 	contentService := content.New(db, files)
-	syncService := syncsvc.New(db, moodle.NewMock(), files)
+	syncService := syncsvc.New(db, stubSource{}, files)
 	contentService.SetFetcher(syncService.FetchFile)
 
 	return Handler(Deps{
@@ -227,6 +239,24 @@ func TestModuleUploadAndArchiveThroughMCP(t *testing.T) {
 		t.Fatalf("archived listing = %v", files)
 	}
 
+	// Reading it costs context, so it takes a second ask - and then works.
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":15,"method":"tools/call","params":
+		{"name":"get_file_text","arguments":{"file_id":`+strconv.Itoa(fileID)+`}}}`)
+	if response["result"].(map[string]any)["isError"] != true {
+		t.Fatalf("an archived file must not be handed out by itself: %v", response["result"])
+	}
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":16,"method":"tools/call","params":
+		{"name":"get_file_text","arguments":{"file_id":`+strconv.Itoa(fileID)+`,"include_archived":true}}}`)
+	text := response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if !strings.Contains(text["text"].(string), "Grenzwert") {
+		t.Fatalf("the archive must be readable on request: %v", text)
+	}
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":17,"method":"tools/call","params":
+		{"name":"search","arguments":{"query":"Grenzwert","include_archived":true}}}`)
+	if h := response["result"].(map[string]any)["structuredContent"].(map[string]any)["hits"]; h == nil {
+		t.Fatal("the archive must be searchable on request")
+	}
+
 	// Settings are readable and writable through MCP.
 	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":11,"method":"tools/call","params":
 		{"name":"set_settings","arguments":{"max_file_mb":25,"sync_interval_minutes":45}}}`)
@@ -240,11 +270,11 @@ func TestModuleUploadAndArchiveThroughMCP(t *testing.T) {
 		t.Fatalf("settings = %v", settings)
 	}
 
-	// The manual module can go again, a Moodle module cannot.
+	// Every module can go again, Moodle modules included.
 	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":13,"method":"tools/call","params":
 		{"name":"delete_module","arguments":{"module_id":1}}}`)
-	if response["result"].(map[string]any)["isError"] != true {
-		t.Fatal("a Moodle module must not be deletable")
+	if response["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("delete_module failed: %v", response["result"])
 	}
 	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":14,"method":"tools/call","params":
 		{"name":"delete_module","arguments":{"module_id":`+strconv.Itoa(moduleID)+`}}}`)

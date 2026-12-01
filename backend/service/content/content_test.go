@@ -57,7 +57,7 @@ func TestWriteMarkdownCreatesAFileAndSearchableText(t *testing.T) {
 	if body != "## Normal forms" {
 		t.Fatalf("body = %q", body)
 	}
-	hits, err := store.Search(service.db, "forms", 0, 10)
+	hits, err := store.Search(service.db, "forms", 0, 10, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,9 +192,10 @@ func TestManualModuleCreateAndDelete(t *testing.T) {
 	if _, err := service.CreateModule("  ", "", ""); err == nil {
 		t.Fatal("a module without a name must be refused")
 	}
-	// Module 1 comes from the Moodle sync and must stay.
-	if err := service.DeleteModule(1); err == nil {
-		t.Fatal("a Moodle module must not be deletable")
+	// A Moodle module can go too; the next sync brings it back if the course is
+	// still there, which is how a stale module gets cleared out.
+	if err := service.DeleteModule(1); err != nil {
+		t.Fatalf("a Moodle module must be deletable: %v", err)
 	}
 
 	if err := service.DeleteModule(moduleID); err != nil {
@@ -208,7 +209,7 @@ func TestManualModuleCreateAndDelete(t *testing.T) {
 	}
 }
 
-func TestArchivingTakesAFileOutOfTheSearch(t *testing.T) {
+func TestArchivingTakesAFileOutOfTheOrdinarySearch(t *testing.T) {
 	service := testService(t)
 
 	fileID, err := service.WriteMarkdown(Markdown{ModuleID: 1, Area: areas.AI,
@@ -216,7 +217,7 @@ func TestArchivingTakesAFileOutOfTheSearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hits, err := store.Search(service.db, "Sperren", 0, 10); err != nil || len(hits) != 1 {
+	if hits, err := store.Search(service.db, "Sperren", 0, 10, false); err != nil || len(hits) != 1 {
 		t.Fatalf("precondition: %+v %v", hits, err)
 	}
 
@@ -230,18 +231,24 @@ func TestArchivingTakesAFileOutOfTheSearch(t *testing.T) {
 	if !file.Archived || file.ArchivedReason != "marked by hand" {
 		t.Fatalf("unexpected file %+v", file)
 	}
-	if hits, err := store.Search(service.db, "Sperren", 0, 10); err != nil || len(hits) != 0 {
-		t.Fatalf("an archived file must not be searchable: %+v %v", hits, err)
+	if hits, err := store.Search(service.db, "Sperren", 0, 10, false); err != nil || len(hits) != 0 {
+		t.Fatalf("an archived file must not turn up in a plain search: %+v %v", hits, err)
 	}
 	if files, err := store.ListFiles(service.db, 1, areas.AI); err != nil || len(files) != 0 {
 		t.Fatalf("an archived file must not be listed: %+v %v", files, err)
 	}
+	// Its text stays, so the user can still read and search it on purpose.
+	if _, err := store.GetExtraction(service.db, fileID); err != nil {
+		t.Fatalf("an archived file keeps its text: %v", err)
+	}
+	if hits, err := store.Search(service.db, "Sperren", 0, 10, true); err != nil || len(hits) != 1 {
+		t.Fatalf("the archive must be searchable on request: %+v %v", hits, err)
+	}
 
-	// Bringing it back restores its text, the bytes are still on disk.
 	if err := service.SetArchived(fileID, false, ""); err != nil {
 		t.Fatal(err)
 	}
-	if hits, err := store.Search(service.db, "Sperren", 0, 10); err != nil || len(hits) != 1 {
+	if hits, err := store.Search(service.db, "Sperren", 0, 10, false); err != nil || len(hits) != 1 {
 		t.Fatalf("an active file must be searchable again: %+v %v", hits, err)
 	}
 }

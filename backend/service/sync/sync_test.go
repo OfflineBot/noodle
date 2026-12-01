@@ -3,6 +3,7 @@ package sync
 import (
 	"bytes"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
@@ -82,7 +83,7 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	}
 
 	// The extracted text is searchable.
-	hits, err := store.Search(service.db, "Normalformen", 0, 10)
+	hits, err := store.Search(service.db, "Normalformen", 0, 10, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +148,7 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	if len(files) != 1 {
 		t.Fatalf("file count after delete = %d, want 1", len(files))
 	}
-	if hits, err := store.Search(service.db, "Aufgabe", 0, 10); err != nil || len(hits) != 0 {
+	if hits, err := store.Search(service.db, "Aufgabe", 0, 10, false); err != nil || len(hits) != 0 {
 		t.Fatalf("search index not cleaned: hits=%+v err=%v", hits, err)
 	}
 }
@@ -175,20 +176,22 @@ func TestOwnContentSurvivesSync(t *testing.T) {
 	}
 }
 
-func TestLargeOriginalsAreArchivedNotDownloaded(t *testing.T) {
+func TestLargeOriginalsArriveArchived(t *testing.T) {
+	// Two megabytes of text stand in for a lecture recording.
+	big := "pretend this is a recording " + strings.Repeat("x", 2*1024*1024)
 	src := &fakeSource{
 		files: []moodle.File{
 			{Name: "skript.txt", URL: "https://m/1/skript.txt", Mime: "text/plain", Modified: 100},
-			{Name: "vorlesung.mp4", URL: "https://m/1/vorlesung.mp4", Mime: "video/mp4",
-				Modified: 100, Size: 800 * 1024 * 1024},
+			{Name: "vorlesung.txt", URL: "https://m/1/vorlesung.txt", Mime: "text/plain",
+				Modified: 100, Size: int64(len(big))},
 		},
 		bodies: map[string]string{
 			"https://m/1/skript.txt":    "Normalformen",
-			"https://m/1/vorlesung.mp4": "pretend this is 800 MB",
+			"https://m/1/vorlesung.txt": big,
 		},
 	}
 	service, files := newService(t, src)
-	if err := service.SetMaxFileMB(50); err != nil {
+	if err := service.SetMaxFileMB(1); err != nil {
 		t.Fatal(err)
 	}
 
@@ -196,8 +199,8 @@ func TestLargeOriginalsAreArchivedNotDownloaded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stats.Added != 1 || stats.Archived != 1 {
-		t.Fatalf("stats = %+v, want one added and one archived", stats)
+	if stats.Added != 2 || stats.Archived != 1 {
+		t.Fatalf("stats = %+v, want both added and one of them archived", stats)
 	}
 
 	active, err := store.ListFiles(service.db, 1, areas.Original)
@@ -212,20 +215,24 @@ func TestLargeOriginalsAreArchivedNotDownloaded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(archived) != 1 || archived[0].ArchivedReason != "larger than 50 MB" {
+	if len(archived) != 1 || archived[0].ArchivedReason != "larger than 1 MB" {
 		t.Fatalf("archived files = %+v", archived)
 	}
-	if archived[0].Stored() {
-		t.Fatal("an archived original must not be downloaded")
+	// The file is there, only marked: readable on purpose, never by accident.
+	if !archived[0].Stored() {
+		t.Fatalf("an archived original is still downloaded: %+v", archived[0])
 	}
-	if _, err := files.Open(archived[0].RelPath); err == nil {
-		t.Fatal("no bytes may be on disk for an archived original")
+	if _, err := files.Open(archived[0].RelPath); err != nil {
+		t.Fatalf("bytes missing on disk: %v", err)
 	}
-	if hits, err := store.Search(service.db, "pretend", 0, 10); err != nil || len(hits) != 0 {
-		t.Fatalf("an archived file must stay out of the search: %+v %v", hits, err)
+	if hits, err := store.Search(service.db, "pretend", 0, 10, false); err != nil || len(hits) != 0 {
+		t.Fatalf("an archived file must stay out of a plain search: %+v %v", hits, err)
+	}
+	if hits, err := store.Search(service.db, "pretend", 0, 10, true); err != nil || len(hits) != 1 {
+		t.Fatalf("the archive must be searchable on request: %+v %v", hits, err)
 	}
 
-	// A second run leaves it archived instead of trying again.
+	// A second run leaves it archived instead of taking it back into use.
 	stats, err = service.Run("manual")
 	if err != nil {
 		t.Fatal(err)
@@ -233,20 +240,12 @@ func TestLargeOriginalsAreArchivedNotDownloaded(t *testing.T) {
 	if stats != (Stats{}) {
 		t.Fatalf("second run changed something: %+v", stats)
 	}
-
-	// Activating it fetches the bytes on demand.
-	if err := service.FetchFile(archived[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	fetched, err := store.GetFile(service.db, archived[0].ID)
+	again, err := store.ListArchivedFiles(service.db, 1, areas.Original)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !fetched.Stored() {
-		t.Fatalf("file not stored after fetch: %+v", fetched)
-	}
-	if _, err := files.Open(fetched.RelPath); err != nil {
-		t.Fatalf("bytes missing after fetch: %v", err)
+	if len(again) != 1 {
+		t.Fatalf("archive after the second run = %+v", again)
 	}
 }
 
@@ -270,7 +269,7 @@ func TestFilesOfTheSameNameDoNotCollide(t *testing.T) {
 	if stats.Added != 2 {
 		t.Fatalf("added = %d, want both files", stats.Added)
 	}
-	hits, err := store.Search(service.db, "Woche", 0, 10)
+	hits, err := store.Search(service.db, "Woche", 0, 10, false)
 	if err != nil {
 		t.Fatal(err)
 	}

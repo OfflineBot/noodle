@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,16 @@ import (
 	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 	"github.com/OfflineBot/noodle/backend/store"
 )
+
+// stubSource stands in for Moodle: these tests never sync, they only need a
+// source the services can hold on to.
+type stubSource struct{}
+
+func (stubSource) Courses() ([]moodle.Course, error) { return nil, nil }
+func (stubSource) Files(int) ([]moodle.File, error)  { return nil, nil }
+func (stubSource) Download(moodle.File) (io.ReadCloser, error) {
+	return nil, errors.New("no downloads in tests")
+}
 
 // testApp mounts the API the way the router does, with the same token rules.
 func testApp(t *testing.T) *fiber.App {
@@ -36,7 +47,7 @@ func testApp(t *testing.T) *fiber.App {
 		t.Fatal(err)
 	}
 
-	source := moodle.NewMock()
+	source := stubSource{}
 	app := fiber.New()
 	group := app.Group("/api", func(c *fiber.Ctx) error {
 		token := strings.TrimPrefix(c.Get(fiber.HeaderAuthorization), "Bearer ")
@@ -58,6 +69,7 @@ func testApp(t *testing.T) *fiber.App {
 		Content:         content.New(db, files),
 		Sync:            syncsvc.New(db, source, files),
 		Account:         moodle.NewAccount(db, "write"),
+		Moodle:          moodle.NewClient(moodle.NewAccount(db, "write")),
 		DefaultInterval: 30 * time.Minute,
 	})
 	return app

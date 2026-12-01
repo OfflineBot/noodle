@@ -295,16 +295,21 @@ func (h *Handler) moodleStatus(c *fiber.Ctx) error {
 func (h *Handler) saveMoodle(c *fiber.Ctx) error {
 	var body struct {
 		BaseURL  string `json:"base_url"`
-		Email    string `json:"email"`
+		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
 	}
-	if err := h.Account.Save(body.BaseURL, body.Email, body.Password); err != nil {
+	if err := h.Account.Save(body.BaseURL, body.Username, body.Password); err != nil {
 		return fail(err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// checkMoodle reports which part of the connection works and which does not.
+func (h *Handler) checkMoodle(c *fiber.Ctx) error {
+	return c.JSON(fiber.Map{"checks": h.Moodle.Diagnose()})
 }
 
 func (h *Handler) clearMoodle(c *fiber.Ctx) error {
@@ -315,7 +320,8 @@ func (h *Handler) clearMoodle(c *fiber.Ctx) error {
 }
 
 func (h *Handler) search(c *fiber.Ctx) error {
-	hits, err := store.Search(h.DB, c.Query("q"), c.QueryInt("module"), c.QueryInt("limit"))
+	hits, err := store.Search(h.DB, c.Query("q"), c.QueryInt("module"), c.QueryInt("limit"),
+		c.QueryBool("archived"))
 	if err != nil {
 		return fail(err)
 	}

@@ -169,9 +169,10 @@ func (s *Service) Delete(fileID int) error {
 	return store.DeleteFile(s.db, fileID)
 }
 
-// SetArchived marks a file as not worth using, or brings it back. An archived
-// file loses its text, which takes it out of the search and out of what agents
-// read; activating one fetches its bytes if they were never downloaded.
+// SetArchived marks a file as not worth spending agent context on, or brings it
+// back. The file keeps its content and its text, so the user can still open and
+// search it on purpose; it only drops out of the listings, the plain search and
+// everything MCP hands an agent by itself.
 func (s *Service) SetArchived(fileID int, archived bool, reason string) error {
 	file, err := store.GetFile(s.db, fileID)
 	if err != nil {
@@ -181,15 +182,13 @@ func (s *Service) SetArchived(fileID int, archived bool, reason string) error {
 		if reason == "" {
 			reason = "marked by hand"
 		}
-		if err := store.SetArchived(s.db, fileID, true, reason); err != nil {
-			return err
-		}
-		return store.DeleteExtraction(s.db, fileID)
+		return store.SetArchived(s.db, fileID, true, reason)
 	}
 
 	if err := store.SetArchived(s.db, fileID, false, ""); err != nil {
 		return err
 	}
+	// Originals of an earlier release were archived without being downloaded.
 	if !file.Stored() {
 		if s.fetch == nil {
 			return fmt.Errorf("file %d has no content yet and cannot be fetched", fileID)
@@ -234,15 +233,12 @@ func (s *Service) CreateModule(name, shortname, semester string) (int, error) {
 	return store.CreateManualModule(s.db, name, shortname, semester)
 }
 
-// DeleteModule removes a manual module with its files; a Moodle module stays,
-// because the next sync would bring it back anyway.
+// DeleteModule removes a module with all its files. A Moodle course that still
+// exists comes back with the next sync, which is how a module left over from a
+// course one is no longer enrolled in gets cleared out.
 func (s *Service) DeleteModule(moduleID int) error {
-	module, err := store.GetModule(s.db, moduleID)
-	if err != nil {
+	if _, err := store.GetModule(s.db, moduleID); err != nil {
 		return err
-	}
-	if module.Source != "manual" {
-		return fmt.Errorf("module %q comes from Moodle and cannot be deleted", module.Name)
 	}
 	if err := store.DeleteModule(s.db, moduleID); err != nil {
 		return err

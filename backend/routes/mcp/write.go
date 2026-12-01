@@ -104,9 +104,8 @@ func addWriteTools(server *sdk.Server, d Deps) {
 	sdk.AddTool(server, &sdk.Tool{
 		Name: "update_file",
 		Description: "Change a file: its title, its kind, and whether it is archived. " +
-			"Archiving takes a file out of the search and out of the listings without " +
-			"deleting it; archived=false brings it back and fetches its content when the " +
-			"sync skipped it for its size.",
+			"Archiving keeps the file but marks it as not worth the context, so it drops " +
+			"out of the listings and the search; archived=false brings it back.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		FileID         int    `json:"file_id"`
 		Title          string `json:"title,omitempty" jsonschema:"empty keeps the current title"`
@@ -151,8 +150,9 @@ func addWriteTools(server *sdk.Server, d Deps) {
 
 	sdk.AddTool(server, &sdk.Tool{
 		Name: "delete_module",
-		Description: "Delete a module that was created by hand, with its files. Moodle " +
-			"modules cannot be deleted, the next sync would bring them back.",
+		Description: "Delete a module with all its files. A Moodle course that still exists " +
+			"comes back with the next sync, so this clears out modules of courses that are " +
+			"gone.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		ModuleID int `json:"module_id"`
 	}) (*sdk.CallToolResult, okOutput, error) {
@@ -162,8 +162,8 @@ func addWriteTools(server *sdk.Server, d Deps) {
 
 	sdk.AddTool(server, &sdk.Tool{
 		Name: "set_settings",
-		Description: "Change the sync interval, and the size from which new originals are " +
-			"archived instead of downloaded (0 means no limit).",
+		Description: "Change the sync interval, and the size from which new originals arrive " +
+			"archived, so their text never lands in a context by accident (0 means no limit).",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		SyncIntervalMinutes *int `json:"sync_interval_minutes,omitempty"`
 		MaxFileMB           *int `json:"max_file_mb,omitempty"`

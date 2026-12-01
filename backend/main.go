@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"flag"
 	"log/slog"
 	"os"
@@ -24,7 +25,7 @@ import (
 )
 
 // version is reported to MCP clients.
-const version = "0.2.0"
+const version = "0.3.0"
 
 func main() {
 	configPath := flag.String("config", "config.json", "path to the configuration file")
@@ -57,8 +58,13 @@ func run(configPath string) error {
 		return err
 	}
 
+	if err := pruneFiles(db, files); err != nil {
+		slog.Warn("orphaned files not removed", "err", err)
+	}
+
 	account := moodle.NewAccount(db, cfg.WriteToken)
-	syncService := syncsvc.New(db, moodleSource(cfg, account), files)
+	client := moodle.NewClient(account)
+	syncService := syncsvc.New(db, client, files)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -84,6 +90,7 @@ func run(configPath string) error {
 		Content: contentService,
 		Sync:    syncService,
 		Account: account,
+		Moodle:  client,
 	})
 
 	go func() {
@@ -94,15 +101,29 @@ func run(configPath string) error {
 		}
 	}()
 
-	slog.Info("listening", "addr", cfg.Addr, "moodle_mock", cfg.Moodle.Mock)
+	slog.Info("listening", "addr", cfg.Addr)
 	return app.Listen(cfg.Addr)
 }
 
-func moodleSource(cfg config.Config, account *moodle.Account) moodle.Source {
-	if cfg.Moodle.Mock {
-		return moodle.NewMock()
+// pruneFiles drops file directories of modules that are gone, so a migration
+// that removes modules does not leave their files on disk for good.
+func pruneFiles(db *sql.DB, files *filestore.Store) error {
+	modules, err := store.ListModules(db)
+	if err != nil {
+		return err
 	}
-	return moodle.NewClient(account)
+	ids := make([]int, 0, len(modules))
+	for _, m := range modules {
+		ids = append(ids, m.ID)
+	}
+	removed, err := files.Prune(ids)
+	if err != nil {
+		return err
+	}
+	if removed > 0 {
+		slog.Info("orphaned module files removed", "directories", removed)
+	}
+	return nil
 }
 
 func errorHandler(c *fiber.Ctx, err error) error {

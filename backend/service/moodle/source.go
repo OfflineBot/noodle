@@ -19,8 +19,8 @@ type File struct {
 	Modified int64 // unix seconds, as reported by Moodle
 }
 
-// Source is the MoodleSource the whole application programs against: the real
-// client in client.go and the mock in mock.go are its two implementations.
+// Source is the MoodleSource the whole application programs against; Client is
+// its implementation, and tests substitute their own.
 type Source interface {
 	Courses() ([]Course, error)
 	Files(courseID int) ([]File, error)

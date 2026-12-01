@@ -102,6 +102,35 @@ func (s *Store) RemoveModule(moduleID int) error {
 	return nil
 }
 
+// Prune removes the directories of modules that no longer exist, which a
+// migration that deletes modules leaves behind.
+func (s *Store) Prune(keep []int) (int, error) {
+	entries, err := os.ReadDir(s.root)
+	if err != nil {
+		return 0, fmt.Errorf("read file root: %w", err)
+	}
+	known := make(map[string]bool, len(keep))
+	for _, id := range keep {
+		known[strconv.Itoa(id)] = true
+	}
+
+	removed := 0
+	for _, entry := range entries {
+		// Only numbered module directories are ours to judge.
+		if !entry.IsDir() || known[entry.Name()] {
+			continue
+		}
+		if _, err := strconv.Atoi(entry.Name()); err != nil {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(s.root, entry.Name())); err != nil {
+			return removed, fmt.Errorf("remove orphaned directory %s: %w", entry.Name(), err)
+		}
+		removed++
+	}
+	return removed, nil
+}
+
 func (s *Store) Remove(relPath string) error {
 	abs, err := s.Path(relPath)
 	if err != nil {

@@ -1,9 +1,13 @@
 package web
 
 import (
+	"fmt"
+	"slices"
+
 	"github.com/gofiber/fiber/v2"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
@@ -153,7 +157,8 @@ func (h *Handler) editFile(c *fiber.Ctx) error {
 
 func (h *Handler) search(c *fiber.Ctx) error {
 	query := c.Query("q")
-	hits, err := store.Search(h.DB, query, c.QueryInt("module"), 50)
+	archive := c.QueryBool("archive")
+	hits, err := store.Search(h.DB, query, c.QueryInt("module"), 50, archive)
 	if err != nil {
 		return fail(err)
 	}
@@ -163,30 +168,89 @@ func (h *Handler) search(c *fiber.Ctx) error {
 	}
 	data["Query"] = query
 	data["Hits"] = hits
+	data["Archive"] = archive
 	return c.Render("search", data, "layouts/main")
 }
 
-// settings holds the scheduler interval and the Moodle connection.
+// settings holds the scheduler interval, the archive limit and the Moodle
+// connection.
 func (h *Handler) settings(c *fiber.Ctx) error {
+	data, err := h.settingsData(c, nil)
+	if err != nil {
+		return err
+	}
+	return c.Render("settings", data, "layouts/main")
+}
+
+// checkMoodle tests the connection step by step and shows which step fails.
+func (h *Handler) checkMoodle(c *fiber.Ctx) error {
+	data, err := h.settingsData(c, h.Moodle.Diagnose())
+	if err != nil {
+		return err
+	}
+	return c.Render("settings", data, "layouts/main")
+}
+
+func (h *Handler) settingsData(c *fiber.Ctx, checks []moodle.Check) (fiber.Map, error) {
 	status, err := h.Account.Status()
 	if err != nil {
-		return fail(err)
+		return nil, fail(err)
 	}
 	data, err := h.shell(c)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	baseURL := status.BaseURL
 	if baseURL == "" {
 		baseURL = h.MoodleBaseURL
 	}
+	username := status.Username
+	if username == "" {
+		username = c.Query("user")
+	}
 	data["Moodle"] = status
+	data["Username"] = username
+	data["Checks"] = checks
 	data["MaxFileMB"] = h.Sync.MaxFileMB()
+	data["Intervals"] = intervalOptions(int(h.Sync.Interval(h.DefaultInterval).Minutes()))
 	data["MoodleBaseURL"] = baseURL
-	data["MoodleMock"] = h.MoodleMock
 	data["Saved"] = c.Query("saved") != ""
 	data["Error"] = c.Query("error")
-	return c.Render("settings", data, "layouts/main")
+	return data, nil
+}
+
+type intervalOption struct {
+	Minutes int
+	Label   string
+	Active  bool
+}
+
+// intervalPresets are the intervals worth one click; a value set over the API
+// still shows up as its own option.
+var intervalPresets = []int{15, 30, 60, 180, 360, 720, 1440}
+
+func intervalOptions(current int) []intervalOption {
+	minutes := slices.Clone(intervalPresets)
+	if !slices.Contains(minutes, current) && current > 0 {
+		minutes = append(minutes, current)
+		slices.Sort(minutes)
+	}
+	options := make([]intervalOption, 0, len(minutes))
+	for _, m := range minutes {
+		options = append(options, intervalOption{Minutes: m, Label: intervalLabel(m), Active: m == current})
+	}
+	return options
+}
+
+func intervalLabel(minutes int) string {
+	switch {
+	case minutes%1440 == 0:
+		return fmt.Sprintf("%dd", minutes/1440)
+	case minutes%60 == 0:
+		return fmt.Sprintf("%dh", minutes/60)
+	default:
+		return fmt.Sprintf("%dm", minutes)
+	}
 }
 
 // syncStatus is polled by the frontend while Moodle is being read.
