@@ -7,6 +7,7 @@ import (
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
 	"github.com/OfflineBot/noodle/backend/service/content"
+	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
@@ -294,6 +295,7 @@ func (h *Handler) extractText(c *fiber.Ctx) error {
 func (h *Handler) getSettings(c *fiber.Ctx) error {
 	return c.JSON(fiber.Map{
 		"sync_interval_minutes": int(h.Sync.Interval(h.DefaultInterval).Minutes()),
+		"min_interval_minutes":  int(syncsvc.MinInterval.Minutes()),
 		"max_file_mb":           h.Sync.MaxFileMB(),
 	})
 }

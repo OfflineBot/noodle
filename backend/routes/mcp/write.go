@@ -241,7 +241,9 @@ func addWriteTools(server *sdk.Server, d Deps) {
 	writeTool(server, &sdk.Tool{
 		Name: "start_sync",
 		Description: "Pull the newest material from Moodle. Returns at once, the run takes " +
-			"minutes; follow it with get_sync_status. Refused while one is already running.",
+			"minutes; follow it with get_sync_status. Refused while one is already running, " +
+			"and refused for five minutes after the last run - the schedule keeps the " +
+			"material current anyway, so read get_sync_status instead of pulling again.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, okOutput, error) {
 		err := d.Sync.Start("manual")
 		return nil, okOutput{OK: err == nil}, err

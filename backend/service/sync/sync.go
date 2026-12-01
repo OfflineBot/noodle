@@ -22,6 +22,12 @@ import (
 // ErrAlreadyRunning is returned when a sync is requested while one is running.
 var ErrAlreadyRunning = errors.New("a sync is already running")
 
+// ManualCooldown is how long a manual sync waits for the one before it.
+const ManualCooldown = 5 * time.Minute
+
+// ErrTooSoon says a manual run came right after another one.
+var ErrTooSoon = errors.New("a sync just ran")
+
 // readiness is implemented by sources that need to be set up first.
 type readiness interface {
 	Ready() error
@@ -106,6 +112,9 @@ func (s *Service) release() {
 // Start runs a sync in the background, so a long Moodle run does not block the
 // request that triggered it.
 func (s *Service) Start(trigger string) error {
+	if err := s.allowed(trigger); err != nil {
+		return err
+	}
 	if !s.reserve() {
 		return ErrAlreadyRunning
 	}
@@ -119,11 +128,49 @@ func (s *Service) Start(trigger string) error {
 
 // Run performs one sync and waits for it; parallel runs are rejected.
 func (s *Service) Run(trigger string) (Stats, error) {
+	if err := s.allowed(trigger); err != nil {
+		return Stats{}, err
+	}
 	if !s.reserve() {
 		return Stats{}, ErrAlreadyRunning
 	}
 	defer s.release()
 	return s.run(trigger)
+}
+
+// allowed holds a manual run back when one just ran: the schedule keeps the
+// data current anyway, and the button is for not waiting for the next turn, not
+// for pressing it again. Anyone who reaches the API can press it, so the limit
+// belongs here and not in the interface.
+func (s *Service) allowed(trigger string) error {
+	if trigger != "manual" {
+		return nil
+	}
+	wait, err := s.cooldown()
+	if err != nil {
+		return err
+	}
+	if wait > 0 {
+		return fmt.Errorf("%w, wait %d min", ErrTooSoon, int(wait.Minutes())+1)
+	}
+	return nil
+}
+
+// cooldown reports what is left of the wait after the last run.
+func (s *Service) cooldown() (time.Duration, error) {
+	run, ok, err := s.LastRun()
+	if err != nil || !ok {
+		return 0, err
+	}
+	started, err := time.Parse(time.DateTime, run.StartedAt)
+	if err != nil {
+		return 0, nil
+	}
+	since := time.Since(started.UTC())
+	if since < ManualCooldown {
+		return ManualCooldown - since, nil
+	}
+	return 0, nil
 }
 
 func (s *Service) run(trigger string) (Stats, error) {

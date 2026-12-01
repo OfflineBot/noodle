@@ -2,9 +2,11 @@ package sync
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
@@ -59,7 +61,7 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	}
 	service, files := newService(t, src)
 
-	stats, err := service.Run("manual")
+	stats, err := service.Run("scheduler")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +70,7 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	}
 
 	// A second run must not duplicate anything.
-	stats, err = service.Run("manual")
+	stats, err = service.Run("scheduler")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +114,7 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 
 	src.files[0].Modified = 200
 	src.bodies["https://m/1/skript.txt"] = "Normalformen und Transaktionen"
-	stats, err = service.Run("manual")
+	stats, err = service.Run("scheduler")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +144,7 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 
 	// Removed in Moodle: deleted locally, for good.
 	src.files = src.files[:1]
-	stats, err = service.Run("manual")
+	stats, err = service.Run("scheduler")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +168,7 @@ func TestEndedCoursesAreNotPulled(t *testing.T) {
 		ended:  true,
 	}
 	service, _ := newService(t, src)
-	if _, err := service.Run("manual"); err != nil {
+	if _, err := service.Run("scheduler"); err != nil {
 		t.Fatal(err)
 	}
 	modules, err := store.ListModules(service.db)
@@ -182,7 +184,7 @@ func TestEndedCoursesAreNotPulled(t *testing.T) {
 func TestEndedCoursesAreMarkedPast(t *testing.T) {
 	src := &fakeSource{bodies: map[string]string{}}
 	service, _ := newService(t, src)
-	if _, err := service.Run("manual"); err != nil {
+	if _, err := service.Run("scheduler"); err != nil {
 		t.Fatal(err)
 	}
 	module, err := store.GetModule(service.db, 1)
@@ -194,7 +196,7 @@ func TestEndedCoursesAreMarkedPast(t *testing.T) {
 	}
 
 	src.ended = true
-	if _, err := service.Run("manual"); err != nil {
+	if _, err := service.Run("scheduler"); err != nil {
 		t.Fatal(err)
 	}
 	module, err = store.GetModule(service.db, 1)
@@ -209,7 +211,7 @@ func TestEndedCoursesAreMarkedPast(t *testing.T) {
 func TestOwnContentSurvivesSync(t *testing.T) {
 	src := &fakeSource{bodies: map[string]string{}}
 	service, _ := newService(t, src)
-	if _, err := service.Run("manual"); err != nil {
+	if _, err := service.Run("scheduler"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -221,7 +223,7 @@ func TestOwnContentSurvivesSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Run("manual"); err != nil {
+	if _, err := service.Run("scheduler"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.GetFile(service.db, noteID); err != nil {
@@ -248,7 +250,7 @@ func TestBigOriginalsArePulledAndMarked(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stats, err := service.Run("manual")
+	stats, err := service.Run("scheduler")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +291,7 @@ func TestFilesOfTheSameNameDoNotCollide(t *testing.T) {
 	}
 	service, files := newService(t, src)
 
-	stats, err := service.Run("manual")
+	stats, err := service.Run("scheduler")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +350,7 @@ func TestSyncEnsuresExamInfo(t *testing.T) {
 		asked[moduleID]++
 		return nil
 	})
-	if _, err := service.Run("manual"); err != nil {
+	if _, err := service.Run("scheduler"); err != nil {
 		t.Fatal(err)
 	}
 	if len(asked) != 1 || asked[1] != 1 {
@@ -358,10 +360,55 @@ func TestSyncEnsuresExamInfo(t *testing.T) {
 	// A course Moodle has ended keeps its module and still gets the file: its
 	// old exams are exactly what one studies.
 	src.ended = true
-	if _, err := service.Run("manual"); err != nil {
+	if _, err := service.Run("scheduler"); err != nil {
 		t.Fatal(err)
 	}
 	if asked[1] != 2 {
 		t.Fatalf("asked %v, want the ended course covered too", asked)
+	}
+}
+
+// The button is not for pressing twice: a manual run waits for the one before
+// it, whoever reaches the API.
+func TestManualSyncWaitsForTheLastRun(t *testing.T) {
+	src := &fakeSource{bodies: map[string]string{}}
+	service, _ := newService(t, src)
+
+	if _, err := service.Run("manual"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := service.Run("manual")
+	if !errors.Is(err, ErrTooSoon) {
+		t.Fatalf("second manual run = %v, want ErrTooSoon", err)
+	}
+	if err := service.Start("manual"); !errors.Is(err, ErrTooSoon) {
+		t.Fatalf("Start = %v, want ErrTooSoon", err)
+	}
+
+	// The schedule is not held back by it.
+	if _, err := service.Run("scheduler"); err != nil {
+		t.Fatalf("scheduler run = %v", err)
+	}
+}
+
+// The schedule never runs more often than every MinInterval, whatever is set.
+func TestIntervalFloor(t *testing.T) {
+	service, _ := newService(t, &fakeSource{bodies: map[string]string{}})
+
+	if err := service.SetInterval(5); err == nil {
+		t.Fatal("5 minutes was accepted")
+	}
+	if err := service.SetInterval(30); err != nil {
+		t.Fatal(err)
+	}
+	if got := service.Interval(time.Hour); got != 30*time.Minute {
+		t.Fatalf("interval = %v", got)
+	}
+	// A value from an older database is lifted to the floor, not obeyed.
+	if err := store.SetSetting(service.db, settingInterval, "1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := service.Interval(time.Hour); got != MinInterval {
+		t.Fatalf("stored 1 minute gives %v, want the floor", got)
 	}
 }
