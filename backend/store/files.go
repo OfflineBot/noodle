@@ -205,10 +205,11 @@ func DeleteDerivedFiles(db *sql.DB, sourceFileID int) ([]string, error) {
 
 // ReplaceFile updates a changed original in place; the old version is not kept.
 func ReplaceFile(db *sql.DB, id int, f File) error {
-	_, err := db.Exec(`UPDATE files SET filename = ?, rel_path = ?, mime = ?, doc_type = ?,
-		size = ?, sha256 = ?, moodle_modified = ?, updated_at = datetime('now'), last_seen_at = datetime('now')
+	_, err := db.Exec(`UPDATE files SET filename = ?, title = ?, rel_path = ?, mime = ?,
+		doc_type = ?, size = ?, sha256 = ?, moodle_modified = ?,
+		updated_at = datetime('now'), last_seen_at = datetime('now')
 		WHERE id = ?`,
-		f.Filename, f.RelPath, f.Mime, f.DocType, f.Size, f.SHA256, f.MoodleModified, id)
+		f.Filename, f.Title, f.RelPath, f.Mime, f.DocType, f.Size, f.SHA256, f.MoodleModified, id)
 	if err != nil {
 		return fmt.Errorf("replace file %d: %w", id, err)
 	}

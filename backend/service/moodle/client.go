@@ -1,8 +1,13 @@
 package moodle
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net/url"
+	"strconv"
+	"strings"
 
 	lib "github.com/OfflineBot/nicht-libs/moodle"
 )
@@ -69,26 +74,70 @@ func (c *Client) Courses() ([]Course, error) {
 	return courses, err
 }
 
+// Files asks for the course contents and flattens them here instead of letting
+// the library do it, because the library's flat list drops the names of the
+// activity and the section - and a Moodle page is always called index.html, so
+// without them a course looks like fifty files of the same name.
 func (c *Client) Files(courseID int) ([]File, error) {
 	var files []File
 	err := c.call(func(baseURL, token string) error {
-		raw, err := lib.GetCourseFiles(baseURL, token, courseID)
+		raw, err := lib.CallAPI(baseURL, token, "core_course_get_contents", url.Values{
+			"courseid": {strconv.Itoa(courseID)},
+		})
 		if err != nil {
 			return err
 		}
-		files = files[:0]
-		for _, r := range raw {
-			files = append(files, File{
-				Name:     r.Filename,
-				URL:      r.Fileurl,
-				Mime:     r.Mimetype,
-				Size:     int64(r.Filesize),
-				Modified: r.TimeModified,
-			})
+		var sections []lib.Section
+		if err := json.Unmarshal(raw, &sections); err != nil {
+			return fmt.Errorf("parse contents of course %d: %w", courseID, err)
 		}
+		files = filesOf(sections)
 		return nil
 	})
 	return files, err
+}
+
+func filesOf(sections []lib.Section) []File {
+	var files []File
+	for _, section := range sections {
+		for _, activity := range section.Modules {
+			for _, f := range activity.Contents {
+				if f.Fileurl == "" {
+					continue
+				}
+				files = append(files, File{
+					Name:     f.Filename,
+					Title:    title(activity, f),
+					URL:      f.Fileurl,
+					Mime:     f.Mimetype,
+					Size:     int64(f.Filesize),
+					Modified: f.TimeModified,
+				})
+			}
+		}
+	}
+	return files
+}
+
+// title names a file for a reader when its own name says nothing: Moodle stores
+// every page as index.html, and the name a human gave it is the activity's.
+func title(activity lib.Module, f lib.File) string {
+	name := strings.TrimSpace(activity.Name)
+	if name == "" || !generic(f.Filename) {
+		return ""
+	}
+	if len(activity.Contents) > 1 {
+		return name + " (" + f.Filename + ")"
+	}
+	return name
+}
+
+func generic(filename string) bool {
+	switch strings.ToLower(filename) {
+	case "index.html", "index.htm", "content.html", "":
+		return true
+	}
+	return false
 }
 
 func (c *Client) Download(f File) (io.ReadCloser, error) {
@@ -104,5 +153,18 @@ func (c *Client) Download(f File) (io.ReadCloser, error) {
 	return body, err
 }
 
-// DocType maps a MIME type to the short document type used for display.
-func DocType(mime string) string { return lib.DocTypeFromMime(mime) }
+// DocType maps a MIME type to the short document type used for display. The
+// library answers "other" for everything textual, which is the one group a
+// reader can do something with, so those are named here.
+func DocType(mime string) string {
+	switch {
+	case strings.Contains(mime, "html"):
+		return "html"
+	case strings.Contains(mime, "markdown"):
+		return "markdown"
+	case strings.HasPrefix(mime, "text/"):
+		return "text"
+	default:
+		return lib.DocTypeFromMime(mime)
+	}
+}

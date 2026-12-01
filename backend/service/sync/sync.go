@@ -196,6 +196,13 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 				if err := store.TouchFile(s.db, existing.ID); err != nil {
 					return err
 				}
+				// The content is unchanged, but the activity may have been
+				// renamed - or carried no name here before.
+				if rf.Title != "" && rf.Title != existing.Title {
+					if err := store.UpdateFileMeta(s.db, existing.ID, rf.Title, existing.Kind); err != nil {
+						return err
+					}
+				}
 				continue
 			}
 		}
@@ -211,6 +218,7 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			Source:         "moodle",
 			Area:           areas.Original,
 			Filename:       rf.Name,
+			Title:          rf.Title,
 			RelPath:        saved.RelPath,
 			Mime:           rf.Mime,
 			DocType:        moodle.DocType(rf.Mime),
