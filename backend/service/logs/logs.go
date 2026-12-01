@@ -24,11 +24,24 @@ func NewHandler(db *sql.DB, next slog.Handler) *Handler {
 }
 
 func (h *Handler) Handle(ctx context.Context, record slog.Record) error {
+	detail, clean := attrs(record)
 	if record.Level >= slog.LevelInfo {
 		// A failed write must stay silent: logging it would come back here.
-		store.AddLog(h.db, strings.ToLower(record.Level.String()), record.Message, attrs(record))
+		store.AddLog(h.db, strings.ToLower(record.Level.String()), record.Message, detail)
 	}
-	return h.Handler.Handle(ctx, record)
+	// The record passed on carries the same redaction, so nothing identifying
+	// reaches the container log either.
+	next := slog.NewRecord(record.Time, record.Level, record.Message, record.PC)
+	next.AddAttrs(clean...)
+	return h.Handler.Handle(ctx, next)
+}
+
+// hidden are attribute keys whose value never belongs in a log: the Moodle
+// library names the account it logs in with, and the log is readable over the
+// API and over MCP.
+var hidden = map[string]bool{
+	"user": true, "username": true, "email": true,
+	"password": true, "token": true, "secret": true,
 }
 
 func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
@@ -39,11 +52,18 @@ func (h *Handler) WithGroup(name string) slog.Handler {
 	return &Handler{Handler: h.Handler.WithGroup(name), db: h.db}
 }
 
-func attrs(record slog.Record) string {
+// attrs renders the attributes for storage and returns them redacted, so both
+// outputs show the same thing.
+func attrs(record slog.Record) (string, []slog.Attr) {
 	var parts []string
+	var clean []slog.Attr
 	record.Attrs(func(a slog.Attr) bool {
+		if hidden[strings.ToLower(a.Key)] {
+			a = slog.String(a.Key, "***")
+		}
 		parts = append(parts, fmt.Sprintf("%s=%v", a.Key, a.Value))
+		clean = append(clean, a)
 		return true
 	})
-	return strings.Join(parts, " ")
+	return strings.Join(parts, " "), clean
 }
