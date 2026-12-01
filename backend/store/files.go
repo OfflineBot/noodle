@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 type File struct {
@@ -54,7 +55,7 @@ func scanFile(row interface{ Scan(...any) error }) (File, error) {
 
 func queryFiles(db *sql.DB, where string, args ...any) ([]File, error) {
 	rows, err := db.Query(`SELECT `+fileColumns+` FROM files f WHERE `+where+
-		` ORDER BY f.area, f.kind, f.filename`, args...)
+		` ORDER BY f.module_id, f.area, f.kind, f.filename`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query files: %w", err)
 	}
@@ -72,11 +73,37 @@ func queryFiles(db *sql.DB, where string, args ...any) ([]File, error) {
 }
 
 // ListFiles returns the files of a module, or of one area.
-func ListFiles(db *sql.DB, moduleID int, area string) ([]File, error) {
-	if area == "" {
-		return queryFiles(db, `f.module_id = ?`, moduleID)
+// FileFilter narrows a listing. A zero field means every value of it, so the
+// zero filter lists every file there is.
+type FileFilter struct {
+	ModuleID int
+	Area     string
+	Kind     string
+}
+
+// FindFiles lists the files a filter describes, across modules when it names
+// none: "every exam information" or "every old exam" is one question, not one
+// per course.
+func FindFiles(db *sql.DB, f FileFilter) ([]File, error) {
+	where := []string{"1 = 1"}
+	args := []any{}
+	if f.ModuleID != 0 {
+		where = append(where, "f.module_id = ?")
+		args = append(args, f.ModuleID)
 	}
-	return queryFiles(db, `f.module_id = ? AND f.area = ?`, moduleID, area)
+	if f.Area != "" {
+		where = append(where, "f.area = ?")
+		args = append(args, f.Area)
+	}
+	if f.Kind != "" {
+		where = append(where, "f.kind = ?")
+		args = append(args, f.Kind)
+	}
+	return queryFiles(db, strings.Join(where, " AND "), args...)
+}
+
+func ListFiles(db *sql.DB, moduleID int, area string) ([]File, error) {
+	return FindFiles(db, FileFilter{ModuleID: moduleID, Area: area})
 }
 
 func ListMoodleFiles(db *sql.DB, moduleID int) ([]File, error) {

@@ -509,6 +509,15 @@ async function settings() {
   ])
   const archived = modules.filter((m) => m.archived)
   const cmd = `claude mcp add --transport http noodle ${location.origin}/mcp --header "Authorization: Bearer ${mcp.token}"`
+  // The desktop app reads a config file and speaks plain http through mcp-remote.
+  const desktop = JSON.stringify({
+    mcpServers: {
+      noodle: {
+        command: 'npx',
+        args: ['-y', 'mcp-remote', `${location.origin}/mcp`, '--header', `Authorization: Bearer ${mcp.token}`],
+      },
+    },
+  }, null, 2)
   // Claude Code rules: reading tools run unasked, writing tools always ask.
   const rules = JSON.stringify({
     permissions: {
@@ -585,6 +594,8 @@ async function settings() {
       <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="cmd">Copy</button></div>
       <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
       <div class="copy"><pre>${esc(rules)}</pre><button class="ghost" data-copy="rules">Copy</button></div>
+      <p class="muted small">Desktop app – <code>claude_desktop_config.json</code>:</p>
+      <div class="copy"><pre>${esc(desktop)}</pre><button class="ghost" data-copy="desktop">Copy</button></div>
     </div>
 
     <div class="card">
@@ -690,8 +701,9 @@ async function settings() {
     if (name) editPerson(name)
   }
 
+  const snippets = { cmd, rules, desktop }
   for (const b of app.querySelectorAll('[data-copy]')) {
-    b.onclick = () => copy(b, b.dataset.copy === 'cmd' ? cmd : rules)
+    b.onclick = () => copy(b, snippets[b.dataset.copy])
   }
 
   document.getElementById('logout').onclick = async () => {

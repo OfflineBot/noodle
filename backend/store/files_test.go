@@ -177,3 +177,51 @@ func TestSearchFindsNamesAndText(t *testing.T) {
 		t.Fatalf("percent = %+v %v", hits, err)
 	}
 }
+
+// The same file of every course is one question, not one per course.
+func TestFindFilesAcrossModules(t *testing.T) {
+	db := testDB(t)
+	for _, course := range []struct {
+		moodleID int
+		name     string
+	}{{1, "Analysis"}, {2, "Datenbanken"}} {
+		moduleID, err := UpsertModule(db, course.moodleID, course.name, "", "WiSe", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range []struct{ area, kind, name string }{
+			{"own", "prof_hints", "exam_information.md"},
+			{"own", "note", "mitschrift.md"},
+			{"original", "", "skript.pdf"},
+		} {
+			if _, err := InsertFile(db, File{
+				ModuleID: moduleID, Source: "own", Area: file.area, Kind: file.kind,
+				Filename: file.name, RelPath: course.name + "/" + file.area + "/" + file.name,
+				SHA256: course.name + file.name,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	cases := []struct {
+		filter FileFilter
+		want   int
+	}{
+		{FileFilter{}, 6},
+		{FileFilter{Area: "own", Kind: "prof_hints"}, 2},
+		{FileFilter{Kind: "note"}, 2},
+		{FileFilter{Area: "original"}, 2},
+		{FileFilter{ModuleID: 1, Area: "own"}, 2},
+		{FileFilter{ModuleID: 1, Area: "own", Kind: "prof_hints"}, 1},
+	}
+	for _, c := range cases {
+		files, err := FindFiles(db, c.filter)
+		if err != nil {
+			t.Fatalf("%+v: %v", c.filter, err)
+		}
+		if len(files) != c.want {
+			t.Errorf("%+v = %d files, want %d", c.filter, len(files), c.want)
+		}
+	}
+}
