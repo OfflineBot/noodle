@@ -28,10 +28,13 @@ func New(db *sql.DB, files *filestore.Store) *Service {
 }
 
 type Markdown struct {
-	ModuleID    int
-	Area        string
-	Kind        string
-	Title       string
+	ModuleID int
+	Area     string
+	Kind     string
+	Title    string
+	// Filename overrides the name derived from the title, for the one file that
+	// is expected under a fixed name.
+	Filename    string
 	BodyMD      string
 	GeneratedBy string
 	IsAI        bool
@@ -50,7 +53,10 @@ func (s *Service) WriteMarkdown(in Markdown) (int, error) {
 		return 0, fmt.Errorf("title must not be empty")
 	}
 
-	name := slug(title) + ".md"
+	name := in.Filename
+	if name == "" {
+		name = slug(title) + ".md"
+	}
 	saved, err := s.files.Save(in.ModuleID, area.Key(), name, strings.NewReader(in.BodyMD))
 	if err != nil {
 		return 0, err
@@ -106,25 +112,54 @@ func (s *Service) SaveMarkdown(fileID int, title, body string) (int, error) {
 	if strings.TrimSpace(title) == "" {
 		title = file.Title
 	}
-	newID, err := s.WriteMarkdown(Markdown{
+	// The file keeps the name it has. A new title renames what a reader sees,
+	// not the file: renaming it would leave the old one behind, and the one
+	// file every module is expected to have would lose its name on the first
+	// edit.
+	return s.WriteMarkdown(Markdown{
 		ModuleID:    file.ModuleID,
 		Area:        file.Area,
 		Kind:        file.Kind,
 		Title:       title,
+		Filename:    file.Filename,
 		BodyMD:      body,
 		GeneratedBy: file.GeneratedBy,
 		IsAI:        file.IsAI,
 		SourceFiles: file.SourceFiles,
 	})
-	if err != nil {
-		return 0, err
+}
+
+// ExamInfo is the one file every module has: what is known about its exam.
+// Agents read it first and keep it current, so it has to exist even when nobody
+// has written a word in it yet.
+const ExamInfo = "exam_information.md"
+
+const examInfoTemplate = `# Exam information
+
+- Format:
+- Date:
+- Allowed material:
+- What the professor stressed:
+`
+
+// EnsureExamInfo writes that file for a module unless it is already there.
+func (s *Service) EnsureExamInfo(moduleID int) error {
+	path := s.files.RelPath(moduleID, areas.Own, ExamInfo)
+	if _, err := store.FindFileByPath(s.db, path); err == nil {
+		return nil
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return err
 	}
-	if newID != fileID {
-		if err := s.Delete(fileID); err != nil {
-			return 0, err
-		}
-	}
-	return newID, nil
+	_, err := s.WriteMarkdown(Markdown{
+		ModuleID:    moduleID,
+		Area:        areas.Own,
+		Kind:        areas.KindProfHints,
+		Title:       "Exam information",
+		Filename:    ExamInfo,
+		BodyMD:      examInfoTemplate,
+		GeneratedBy: "noodle",
+	})
+	return err
 }
 
 // Upload stores a file in a writable area and extracts its text.
@@ -272,7 +307,11 @@ func (s *Service) CreateModule(name, shortname, semester string) (int, error) {
 	if strings.TrimSpace(name) == "" {
 		return 0, fmt.Errorf("name must not be empty")
 	}
-	return store.CreateManualModule(s.db, name, shortname, semester)
+	moduleID, err := store.CreateManualModule(s.db, name, shortname, semester)
+	if err != nil {
+		return 0, err
+	}
+	return moduleID, s.EnsureExamInfo(moduleID)
 }
 
 // DeleteModule removes a module with all its files. A Moodle course that still

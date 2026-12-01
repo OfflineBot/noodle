@@ -40,6 +40,9 @@ type Service struct {
 	db    *sql.DB
 	src   moodle.Source
 	files *filestore.Store
+	// examInfo makes sure a module has its exam information file; the content
+	// service provides it.
+	examInfo func(moduleID int) error
 
 	mu      sync.Mutex
 	running bool
@@ -57,6 +60,9 @@ type Stats struct {
 func New(db *sql.DB, src moodle.Source, files *filestore.Store) *Service {
 	return &Service{db: db, src: src, files: files, wake: make(chan struct{}, 1)}
 }
+
+// SetExamInfo hands the sync the one file every module is expected to have.
+func (s *Service) SetExamInfo(ensure func(moduleID int) error) { s.examInfo = ensure }
 
 func (s *Service) Running() bool {
 	s.mu.Lock()
@@ -162,6 +168,11 @@ func (s *Service) sync() (Stats, error) {
 			course.Semester, course.Active)
 		if err != nil {
 			return stats, err
+		}
+		if s.examInfo != nil {
+			if err := s.examInfo(moduleID); err != nil {
+				return stats, err
+			}
 		}
 		if err := s.syncModule(moduleID, course, &stats); err != nil {
 			return stats, err

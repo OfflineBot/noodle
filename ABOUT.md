@@ -193,6 +193,15 @@ agent is better off looking at them with `get_file_image`. Everything an agent w
 uploads - is indexed right away, so search finds prepared content and whatever
 has been extracted so far.
 
+## The one file every module has
+
+`exam_information.md` in the `own` area, kind `prof_hints`: format, date, allowed
+material, what the professor stressed. The sync writes it for every module it
+touches and a module created by hand gets it at once, with an empty template, so
+it is always there to read and to fill. Editing a file keeps its name - a new
+title changes what a reader sees, not the file - so this one cannot be renamed
+away by accident.
+
 ## Users
 
 A username, no password, and one markdown document each. Writing one creates it,

@@ -337,3 +337,24 @@ func TestMaxFileMBDefaultsAndRejectsNegative(t *testing.T) {
 		t.Fatalf("0 must mean no limit, got %d", service.MaxFileMB())
 	}
 }
+
+// Every module the sync touches carries the one file about its exam.
+func TestSyncEnsuresExamInfo(t *testing.T) {
+	src := &fakeSource{bodies: map[string]string{}}
+	service, _ := newService(t, src)
+
+	asked := 0
+	service.SetExamInfo(func(moduleID int) error {
+		asked++
+		if moduleID != 1 {
+			t.Errorf("module = %d", moduleID)
+		}
+		return nil
+	})
+	if _, err := service.Run("manual"); err != nil {
+		t.Fatal(err)
+	}
+	if asked != 1 {
+		t.Fatalf("asked %d times, want once per module", asked)
+	}
+}

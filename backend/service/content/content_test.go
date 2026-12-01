@@ -281,3 +281,64 @@ func TestUpdateMetaChangesTitleAndKind(t *testing.T) {
 		t.Fatal("an unlisted kind must be refused")
 	}
 }
+
+// Every module has the one file about its exam, written once and never twice.
+func TestEnsureExamInfo(t *testing.T) {
+	service := testService(t)
+
+	if err := service.EnsureExamInfo(1); err != nil {
+		t.Fatal(err)
+	}
+	files, err := store.ListFiles(service.db, 1, areas.Own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("files = %+v", files)
+	}
+	file := files[0]
+	if file.Filename != ExamInfo || file.Title != "Exam information" || file.Kind != areas.KindProfHints {
+		t.Fatalf("unexpected file %+v", file)
+	}
+	if !file.HasText {
+		t.Fatal("the template has to be searchable like any note")
+	}
+
+	// What the user writes into it stays: a second call leaves it alone.
+	if _, err := service.SaveMarkdown(file.ID, "Exam information", "# Exam information\n\n90 minutes"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.EnsureExamInfo(1); err != nil {
+		t.Fatal(err)
+	}
+	files, err = store.ListFiles(service.db, 1, areas.Own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("a second call must not add a file: %+v", files)
+	}
+	body, err := service.Body(files[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, "90 minutes") {
+		t.Fatalf("the written text was replaced: %q", body)
+	}
+}
+
+// A module created by hand gets it right away.
+func TestManualModuleGetsExamInfo(t *testing.T) {
+	service := testService(t)
+	moduleID, err := service.CreateModule("Statistik", "ST", "WiSe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := store.ListFiles(service.db, moduleID, areas.Own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Filename != ExamInfo {
+		t.Fatalf("files = %+v", files)
+	}
+}

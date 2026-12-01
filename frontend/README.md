@@ -80,7 +80,7 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | `GET` | `/api/files/:id/raw` | the file itself, original bytes |
 | `GET` | `/api/files/:id/text` | `{text}` where text exists |
 | `GET` | `/api/files/:id/body` | `{body_md}` for an editor |
-| `PUT` | `/api/files/:id/body` | `{title, body_md}` → `{id}`, a new title renames |
+| `PUT` | `/api/files/:id/body` | `{title, body_md}` → `{id}`; the file keeps its name |
 | `PUT` | `/api/files/:id` | `{title, kind}` |
 | `POST` | `/api/files/:id/extract` | pull the text out of an original into the ai area → `{file_id, text}` |
 | `DELETE` | `/api/files/:id` | only in a writable area |

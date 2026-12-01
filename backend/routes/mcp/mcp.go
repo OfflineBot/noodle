@@ -88,7 +88,10 @@ Every area of a module holds files:
 - original: the untouched Moodle files, written by the sync only, never writable
 - exercises, exams: exercises and practice exams taken from the originals
 - ai: topic overview and summaries, the entry point for agents
-- own: the user's own notes, kinds prof_hints, old_exam, note and email
+- own: the user's own notes, kinds prof_hints, old_exam, note and email.
+  Every module has exam_information.md in there: format, date, allowed material,
+  what the professor stressed. Read it before you plan anything and keep it
+  current - it is the one file that is always present.
 
 A module carries active=true while Moodle still runs the course; a course that
 has ended keeps all its material but is marked active=false, so prefer the active

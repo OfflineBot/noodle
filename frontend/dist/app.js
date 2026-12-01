@@ -251,9 +251,15 @@ const INFO_KINDS = [
 ]
 
 async function course(id, tab, sub) {
-  const m = await api(`/modules/${id}`)
+  const [m, areas] = await Promise.all([api(`/modules/${id}`), api(`/modules/${id}/areas`)])
   const base = `#/k/${id}`
-  const tabs = [['original', 'Original'], ['processed', 'Processed'], ['info', 'Info']]
+  const count = Object.fromEntries(areas.map((a) => [a.key, a.count]))
+  // Three places, each said plainly, each with how much is in it.
+  const tabs = [
+    ['original', 'Original', 'straight from Moodle', count.original || 0],
+    ['processed', 'Processed', 'written for studying', (count.exercises || 0) + (count.ai || 0) + (count.exams || 0)],
+    ['info', 'Info', 'exam, professor, notes', count.own || 0],
+  ]
   app.innerHTML = `
     <div class="head">
       <div>
@@ -261,12 +267,15 @@ async function course(id, tab, sub) {
         <span class="muted small">${esc([m.shortname, m.semester].filter(Boolean).join(' · '))}</span>
       </div>
       <div class="row">
-        <nav class="tabs">${tabs.map(([k, t]) =>
-          `<a href="${base}/${k}" class="${k === tab ? 'on' : ''}">${t}</a>`).join('')}</nav>
         ${canWrite ? `<a class="btn ghost" href="/api/modules/${id}/zip" download>ZIP</a>` : ''}
         ${canWrite ? `<button class="ghost" id="archive">${m.archived ? 'Unarchive' : 'Archive'}</button>` : ''}
       </div>
     </div>
+    <nav class="segments">${tabs.map(([k, t, hint, n]) => `
+      <a href="${base}/${k}" class="${k === tab ? 'on' : ''}">
+        <span class="label">${t} <span class="count">${n}</span></span>
+        <span class="hint">${hint}</span>
+      </a>`).join('')}</nav>
     <section id="content"></section>`
 
   const archive = document.getElementById('archive')
