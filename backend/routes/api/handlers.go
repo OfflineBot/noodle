@@ -185,6 +185,20 @@ func (h *Handler) listFiles(c *fiber.Ctx) error {
 	return c.JSON(files)
 }
 
+// findFiles lists across modules, filtered by module, area and kind, which is
+// how one reads the same file of every course at once.
+func (h *Handler) findFiles(c *fiber.Ctx) error {
+	files, err := store.FindFiles(h.DB, store.FileFilter{
+		ModuleID: c.QueryInt("module"),
+		Area:     c.Query("area"),
+		Kind:     c.Query("kind"),
+	})
+	if err != nil {
+		return fail(err)
+	}
+	return c.JSON(files)
+}
+
 func (h *Handler) createModule(c *fiber.Ctx) error {
 	var body struct {
 		Name      string `json:"name"`

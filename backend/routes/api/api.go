@@ -63,6 +63,7 @@ func Register(r fiber.Router, h *Handler) {
 	r.Get("/modules/:id/zip", h.zipModule)
 	r.Post("/modules/:id/files", h.uploadFile)
 	r.Post("/modules/:id/markdown", h.writeMarkdown)
+	r.Get("/files", h.findFiles)
 	r.Get("/files/:id", h.getFile)
 	r.Get("/files/:id/raw", h.rawFile)
 	r.Get("/files/:id/text", h.fileText)

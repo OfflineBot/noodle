@@ -90,7 +90,10 @@ Start every session like this:
 2. list_users - if one person is listed, read get_user_info for them right away
    and work from it. If several are, ask which one before anything else, then
    read theirs. A person's document holds what counts for them and not for the
-   others, and it beats a general assumption.
+   others, and it beats a general assumption. When the user says who they are by
+   name, that is the answer: read get_user_info for that name at once, upper or
+   lower case makes no difference, and if no such person exists yet, say so and
+   offer to create them with set_user_info.
 3. list_modules, then get_module for whatever the question is about.
 
 How noodle itself works is what follows here, and it is sent with every
@@ -102,6 +105,8 @@ Every area of a module holds files:
 - exercises, exams: exercises and practice exams taken from the originals
 - ai: topic overview and summaries, the entry point for agents
 - own: the user's own notes, kinds prof_hints, old_exam, note and email.
+  list_files without a module lists the same file of every course at once -
+  area=own with kind=prof_hints gives every exam_information.md.
   Every module has exam_information.md in there: format, date, allowed material,
   what the professor stressed. Read it before you plan anything and keep it
   current - it is the one file that is always present.

@@ -24,6 +24,12 @@ type areaInput struct {
 	Area     string `json:"area,omitempty" jsonschema:"one of the area keys from list_areas; empty returns every area"`
 }
 
+type filesInput struct {
+	ModuleID int    `json:"module_id,omitempty" jsonschema:"the module to list; 0 or left out lists every module"`
+	Area     string `json:"area,omitempty" jsonschema:"one of the area keys from list_areas; empty returns every area"`
+	Kind     string `json:"kind,omitempty" jsonschema:"one of the kinds the area allows, for example prof_hints or old_exam; empty returns every kind"`
+}
+
 type areaInfo struct {
 	Key         string   `json:"key"`
 	Title       string   `json:"title"`
@@ -122,13 +128,19 @@ func addReadTools(server *sdk.Server, d Deps) {
 
 	readTool(server, &sdk.Tool{
 		Name: "list_files",
-		Description: "List the files of a module. Every area holds files: the originals from " +
-			"Moodle, and the markdown files and uploads of the other areas. A file with " +
-			"big=true is above the size limit, so check its size before reading it.",
-	}, func(_ context.Context, _ *sdk.CallToolRequest, in areaInput) (*sdk.CallToolResult, struct {
+		Description: "List files, filtered by module, area and kind, each of them optional. " +
+			"Without a module it lists across all of them, which is how one reads the same " +
+			"file of every course: area=own with kind=prof_hints gives every " +
+			"exam_information.md, kind=old_exam every old exam. Every area holds files: the " +
+			"originals from Moodle, and the markdown files and uploads of the other areas. " +
+			"Each file carries its module_id, and list_modules says which course that is. A " +
+			"file with big=true is above the size limit, so check its size before reading it.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in filesInput) (*sdk.CallToolResult, struct {
 		Files []store.File `json:"files"`
 	}, error) {
-		files, err := store.ListFiles(d.DB, in.ModuleID, in.Area)
+		files, err := store.FindFiles(d.DB, store.FileFilter{
+			ModuleID: in.ModuleID, Area: in.Area, Kind: in.Kind,
+		})
 		return nil, struct {
 			Files []store.File `json:"files"`
 		}{Files: files}, err
