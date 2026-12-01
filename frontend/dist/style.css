@@ -350,63 +350,41 @@ button.link:hover {
 
 /* ---------- the three places of a course ---------- */
 
+/* One line, not three boxes: they are a choice between three places, not three
+   things to read. */
 .segments {
-  display: grid;
+  border-bottom: 1px solid var(--surface0);
+  display: flex;
   flex: none;
-  gap: .4rem;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.2rem;
   margin-bottom: 1rem;
 }
 
 .segments a {
-  background: var(--mantle);
-  border: 1px solid var(--surface0);
-  border-radius: var(--radius);
-  color: var(--text);
+  align-items: baseline;
+  border-bottom: 2px solid transparent;
+  color: var(--subtext1);
   display: flex;
-  flex-direction: column;
-  gap: .1rem;
-  padding: .5rem .7rem;
+  gap: .35rem;
+  margin-bottom: -1px;
+  padding: .1rem 0 .5rem;
 }
 
 .segments a:hover {
-  border-color: var(--surface2);
+  color: var(--text);
   text-decoration: none;
 }
 
 .segments a.on {
-  background: color-mix(in srgb, var(--mauve) 16%, var(--mantle));
-  border-color: var(--mauve);
-}
-
-.segments .label {
+  border-bottom-color: var(--mauve);
+  color: var(--mauve);
   font-weight: 600;
 }
 
-.segments a.on .label {
-  color: var(--mauve);
-}
-
 .segments .count {
-  color: var(--subtext0);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-
-.segments .hint {
-  color: var(--subtext1);
-  font-size: 12px;
-}
-
-@media (max-width: 40rem) {
-  .segments {
-    grid-template-columns: 1fr;
-  }
-
-  .segments .hint {
-    display: none;
-  }
+  opacity: .75;
 }
 
 /* ---------- tabs and pills ---------- */

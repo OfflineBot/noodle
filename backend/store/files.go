@@ -110,6 +110,17 @@ func ListMoodleFiles(db *sql.DB, moduleID int) ([]File, error) {
 	return queryFiles(db, `f.module_id = ? AND f.source = 'moodle'`, moduleID)
 }
 
+// UpdateFileType corrects the document type of a file whose content is
+// unchanged, for the ones an older version of the sync judged by a MIME type
+// alone.
+func UpdateFileType(db *sql.DB, id int, docType string) error {
+	_, err := db.Exec(`UPDATE files SET doc_type = ? WHERE id = ?`, docType, id)
+	if err != nil {
+		return fmt.Errorf("update doc type of file %d: %w", id, err)
+	}
+	return nil
+}
+
 func GetFile(db *sql.DB, id int) (File, error) {
 	f, err := scanFile(db.QueryRow(`SELECT `+fileColumns+` FROM files f WHERE f.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
