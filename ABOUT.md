@@ -317,3 +317,9 @@ as the sync section describes.
 ```
 cd backend && go test ./...
 ```
+
+## Icon
+
+The bowl is "Noodles" by Magnific on Flaticon (2177581), recoloured in
+Catppuccin Mocha: the noodles and chopsticks in text, the bowl in six bands of
+the palette. Free use of that drawing asks for the credit above.
