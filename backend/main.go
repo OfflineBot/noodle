@@ -75,6 +75,7 @@ func run(configPath string) error {
 		BodyLimit:             256 * 1024 * 1024,
 	})
 	contentService := content.New(db, files)
+	syncService.SetExamInfo(contentService.EnsureExamInfo)
 
 	routes.Register(app, routes.Deps{
 		Cfg:     cfg,
