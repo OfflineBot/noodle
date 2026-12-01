@@ -78,6 +78,18 @@ async function home() {
         <summary>Archiv (${shelf.length})</summary>
         <div class="tiles">${shelf.map(tile).join('')}</div>
       </details>` : ''}`
+  // ⋯ opens the tile's menu; archiving is a deliberate second click.
+  for (const more of app.querySelectorAll('.more')) {
+    // The menu sits inside the tile's link; a click on it must not open the course.
+    more.nextElementSibling.onclick = (e) => e.preventDefault()
+    more.onclick = (e) => {
+      e.preventDefault()
+      const menu = more.nextElementSibling
+      const open = menu.hidden
+      closeMenus()
+      menu.hidden = !open
+    }
+  }
   for (const btn of app.querySelectorAll('[data-archive]')) {
     btn.onclick = async (e) => {
       e.preventDefault()
@@ -87,11 +99,17 @@ async function home() {
   }
 }
 
+const closeMenus = () => document.querySelectorAll('.tile .menu').forEach((m) => (m.hidden = true))
+document.addEventListener('click', (e) => e.target.closest('.tile .more, .tile .menu') || closeMenus())
+
 function tile(m) {
-  // An ended course stays in the archive, so it gets no button to leave it.
-  const move = m.archived
-    ? `<button class="move" data-id="${m.id}" data-archive="0" title="Zurückholen">↑</button>`
-    : m.active ? `<button class="move" data-id="${m.id}" data-archive="1" title="Ins Archiv">↓</button>` : ''
+  // An ended course stays in the archive, so it gets no menu to leave it.
+  const item = m.archived
+    ? `<button data-id="${m.id}" data-archive="0">Zurückholen</button>`
+    : m.active ? `<button data-id="${m.id}" data-archive="1">Archivieren</button>` : ''
+  const move = item
+    ? `<button class="more" title="Mehr">⋯</button><div class="menu" hidden>${item}</div>`
+    : ''
   return `
     <a class="tile" href="#/k/${m.id}">
       ${move}
@@ -290,7 +308,7 @@ async function edit(f, moduleId) {
 async function settings() {
   // Reading is open; the settings hold the token, so they need the login.
   if (!(await api('/session')).write) return login()
-  const [moodle, sync, mcp] = await Promise.all([api('/moodle'), api('/sync'), api('/mcp')])
+  const [moodle, sync, mcp, general] = await Promise.all([api('/moodle'), api('/sync'), api('/mcp'), api('/general')])
   const mcpUrl = location.origin + '/mcp'
   const cmd = `claude mcp add --transport http noodle ${mcpUrl} --header "Authorization: Bearer ${mcp.token}"`
   // Claude Code rules: reading tools run unasked, writing tools always ask.
@@ -302,7 +320,10 @@ async function settings() {
   }, null, 2)
   app.innerHTML = `
     <a class="back" href="#/">← Kurse</a>
-    <h1 style="margin-bottom:18px">Einstellungen</h1>
+    <div class="course-head" style="margin-bottom:18px">
+      <h1>Einstellungen</h1>
+      <button class="btn ghost" id="logout">Abmelden</button>
+    </div>
 
     <div class="card">
       <h2><span class="dot ${moodle.connected ? 'ok' : moodle.configured ? 'bad' : ''}"></span>Moodle</h2>
@@ -328,7 +349,14 @@ async function settings() {
       <div class="copy"><pre>${esc(rules)}</pre><button class="btn ghost" data-copy="${esc(rules)}">Kopieren</button></div>
     </div>
 
-    <button class="btn ghost" id="logout">Abmelden</button>`
+    <div class="card">
+      <h2>Allgemein <button class="link" id="general-edit">Bearbeiten</button></h2>
+      <div class="md" id="general-view">${md(general.markdown) || '<span class="muted small">Noch leer.</span>'}</div>
+      <form class="editor" id="general-form" hidden>
+        <textarea name="markdown" rows="16"></textarea>
+        <button class="btn">Speichern</button>
+      </form>
+    </div>`
 
   const form = document.getElementById('moodle')
   form.onsubmit = async (e) => {
@@ -356,6 +384,20 @@ async function settings() {
     await api('/sync', { method: 'POST' }).catch(() => {})
     showSync(await api('/sync'))
   }
+  // The markdown that counts for every course; agents read it first.
+  const gform = document.getElementById('general-form')
+  gform.elements.markdown.value = general.markdown
+  document.getElementById('general-edit').onclick = () => {
+    gform.hidden = !gform.hidden
+    document.getElementById('general-view').hidden = !gform.hidden
+    if (!gform.hidden) gform.elements.markdown.focus()
+  }
+  gform.onsubmit = async (e) => {
+    e.preventDefault()
+    await api('/general', { method: 'PUT', body: { markdown: gform.elements.markdown.value } })
+    route()
+  }
+
   document.getElementById('logout').onclick = async () => {
     await api('/logout', { method: 'POST' })
     login()
