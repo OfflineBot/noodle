@@ -15,7 +15,10 @@ type Course struct {
 }
 
 type File struct {
-	Name     string
+	Name string
+	// Title is the name a human gave the activity, used where the file name
+	// itself says nothing - a Moodle page is always index.html.
+	Title    string
 	URL      string // identifies the file in Moodle across syncs
 	Mime     string
 	Size     int64
