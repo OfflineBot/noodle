@@ -78,7 +78,7 @@ func TestDocTypeNamesTheTextKinds(t *testing.T) {
 		"application/vnd.ms-office": "other",
 	}
 	for mime, want := range cases {
-		if got := DocType(mime); got != want {
+		if got := DocType(mime, "datei.bin"); got != want {
 			t.Errorf("DocType(%q) = %q, want %q", mime, got, want)
 		}
 	}

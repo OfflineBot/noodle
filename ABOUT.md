@@ -193,6 +193,17 @@ agent is better off looking at them with `get_file_image`. Everything an agent w
 uploads - is indexed right away, so search finds prepared content and whatever
 has been extracted so far.
 
+## The text on the course page
+
+Not everything in a course is a file. A professor writes questions, hints and
+whole exercises straight onto the Moodle page, as a label or as the description
+of an activity, and none of that is downloadable. The sync collects it - the
+summary of every section, the text of every activity, and the body of a page
+that Moodle hands over inline - strips the markup and keeps it as
+`moodle_text.md` in the original area, with the title "Text on the Moodle
+page". It is text already, so it is searchable at once, unlike a pdf. Taken off
+the page again, the file goes with it.
+
 ## Limits of the sync
 
 The schedule runs at least 30 minutes apart - a run takes minutes, little

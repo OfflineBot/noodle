@@ -155,8 +155,9 @@ func (c *Client) Download(f File) (io.ReadCloser, error) {
 
 // DocType maps a MIME type to the short document type used for display. The
 // library answers "other" for everything textual, which is the one group a
-// reader can do something with, so those are named here.
-func DocType(mime string) string {
+// reader can do something with, so those are named here. Moodle does not always
+// send a type, and then the name has to say it.
+func DocType(mime, filename string) string {
 	switch {
 	case strings.Contains(mime, "html"):
 		return "html"
@@ -164,7 +165,17 @@ func DocType(mime string) string {
 		return "markdown"
 	case strings.HasPrefix(mime, "text/"):
 		return "text"
-	default:
-		return lib.DocTypeFromMime(mime)
 	}
+	if kind := lib.DocTypeFromMime(mime); kind != "other" && kind != "" {
+		return kind
+	}
+	switch strings.ToLower(filename[strings.LastIndex(filename, ".")+1:]) {
+	case "txt", "csv", "log", "tex":
+		return "text"
+	case "md", "markdown":
+		return "markdown"
+	case "html", "htm":
+		return "html"
+	}
+	return "other"
 }

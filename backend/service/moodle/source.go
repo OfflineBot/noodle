@@ -30,5 +30,8 @@ type File struct {
 type Source interface {
 	Courses() ([]Course, error)
 	Files(courseID int) ([]File, error)
+	// CourseText is the text of the course page itself - section summaries and
+	// activity descriptions - which is not a file anywhere.
+	CourseText(courseID int) (string, error)
 	Download(f File) (io.ReadCloser, error)
 }
