@@ -119,10 +119,9 @@ document.getElementById('find').onsubmit = (e) => {
 
 async function sidebar(page, id) {
   const modules = await api('/modules')
-  // Courses Moodle has ended are not shown; the ones put aside fold away.
-  const running = modules.filter((m) => m.active)
-  const shelf = running.filter((m) => m.archived)
-  const open = running.filter((m) => !m.archived)
+  // What is in use: courses Moodle still runs and that are not archived. The
+  // archived ones live in the settings, so this list stays short.
+  const open = modules.filter((m) => m.active && !m.archived)
 
   const item = (m) => `
     <a class="item ${page === 'k' && String(m.id) === id ? 'on' : ''}" href="#/k/${m.id}" title="${esc(m.name)}">
@@ -133,12 +132,7 @@ async function sidebar(page, id) {
   side.innerHTML = `
     <a class="item ${page ? '' : 'on'}" href="#/"><span class="name">General</span></a>
     <div class="group">Courses <span>${open.length}</span></div>
-    ${open.map(item).join('')}
-    ${shelf.length ? `
-      <details>
-        <summary class="group">Archived <span>${shelf.length}</span></summary>
-        ${shelf.map(item).join('')}
-      </details>` : ''}`
+    ${open.map(item).join('')}`
   showSideSync()
 }
 
@@ -489,10 +483,11 @@ function login() {
 async function settings() {
   // Reading is open; the settings hold the token, so they need the login.
   if (!canWrite) return login()
-  const [moodle, sync, mcp, limits, people, logs, stats] = await Promise.all([
+  const [moodle, sync, mcp, limits, people, logs, stats, modules] = await Promise.all([
     api('/moodle'), api('/sync'), api('/mcp'), api('/settings'),
-    api('/users'), api('/logs?limit=30'), api('/stats'),
+    api('/users'), api('/logs?limit=30'), api('/stats'), api('/modules'),
   ])
+  const archived = modules.filter((m) => m.archived)
   const cmd = `claude mcp add --transport http noodle ${location.origin}/mcp --header "Authorization: Bearer ${mcp.token}"`
   // Claude Code rules: reading tools run unasked, writing tools always ask.
   const rules = JSON.stringify({
@@ -551,6 +546,18 @@ async function settings() {
         <button class="ghost">Add</button>
       </form>
       <p class="muted small">One markdown document each, for what holds for that person only.</p>
+    </div>
+
+    <div class="card">
+      <h2>Archived courses <span class="muted small">${archived.length}</span></h2>
+      ${archived.length ? `<ul class="people">${archived.map((m) => `
+        <li>
+          <a href="#/k/${m.id}">${esc(short(m.name))}</a>
+          <span class="muted small">${m.file_count} files${m.active ? '' : ' · ended'}</span>
+          <span class="spacer"></span>
+          <button class="link" data-unarchive="${m.id}">Unarchive</button>
+        </li>`).join('')}</ul>`
+        : '<p class="muted small">None. Archiving a course keeps every file and keeps it syncing, it only takes it out of the course list.</p>'}
     </div>
 
     <div class="card">
@@ -638,6 +645,13 @@ async function settings() {
       },
     })
     route()
+  }
+
+  for (const b of app.querySelectorAll('[data-unarchive]')) {
+    b.onclick = async () => {
+      await api(`/modules/${b.dataset.unarchive}/archived`, { method: 'PUT', body: { archived: false } })
+      route()
+    }
   }
 
   // One document per person, edited in the same dialog as everything else.
