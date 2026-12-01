@@ -148,7 +148,8 @@ func (s *Service) sync() (Stats, error) {
 
 	for i, course := range courses {
 		s.setStep(fmt.Sprintf("course %d/%d: %s", i+1, len(courses), course.Name))
-		moduleID, err := store.UpsertModule(s.db, course.ID, course.Name, course.Shortname, course.Semester)
+		moduleID, err := store.UpsertModule(s.db, course.ID, course.Name, course.Shortname,
+			course.Semester, course.Active)
 		if err != nil {
 			return stats, err
 		}

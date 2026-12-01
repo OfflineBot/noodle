@@ -80,6 +80,10 @@ Every area of a module holds files:
 - ai: topic overview and summaries, the entry point for agents
 - own: the user's own notes, kinds prof_hints, old_exam, note and email
 
+A module carries active=true while Moodle still runs the course; a course that
+has ended keeps all its material but is marked active=false, so prefer the active
+ones unless the user asks about an earlier semester.
+
 Work like this: list_modules, then get_module for the exam format and topics the
 user wrote down, and read the own area first - prof_hints says what the exam will
 cover. Use search or list_files plus get_file_text to read the material, and

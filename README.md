@@ -76,6 +76,17 @@ front of the hostname if the frontend password is not enough.
 deployment environment, publishes no host port at all, and keeps the data in a
 named volume so the `uid 10001` ownership of `/data` from the image survives.
 
+## Redeploy
+
+`scripts/redeploy.sh` queues a deployment on the Coolify host over SSH, which
+pulls the newest commit of the tracked branch and rebuilds; `--restart` only
+restarts the container and `--status` prints the running image tag. It takes the
+host and the application from the environment:
+
+```
+NOODLE_DEPLOY_HOST=<ssh host> NOODLE_APP_UUID=<coolify app uuid> scripts/redeploy.sh
+```
+
 ## Configuration
 
 `backend/config.json` (see `config.example.json`), every field overridable by
@@ -134,6 +145,11 @@ through tesseract, which the image installs with German and English data. A
 scanned pdf without a text layer is not run through OCR.
 
 ## Modules
+
+Moodle says whether a course is still running: a course with no end date or one
+still ahead is marked `active`, a course that has ended keeps all its material
+but shows a `past` badge, moves to the end of the lists and is reported as
+`active: false` to agents. Manual modules are always active.
 
 One module per Moodle course, plus modules created by hand on the overview page,
 through `POST /api/modules` or with the MCP tool `create_module`, for a subject

@@ -392,3 +392,13 @@ body.plain {
 .checks .mark.bad {
     color: var(--red);
 }
+
+/* A course Moodle reports as ended stays reachable but steps back. */
+nav li a.past {
+    color: var(--subtext0);
+}
+
+.badge.past {
+    background: color-mix(in srgb, var(--yellow) 20%, var(--surface0));
+    color: var(--yellow);
+}

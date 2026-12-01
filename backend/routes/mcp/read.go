@@ -45,8 +45,9 @@ func addReadTools(server *sdk.Server, d Deps) {
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
-		Name:        "list_modules",
-		Description: "List all modules with their file and content counts.",
+		Name: "list_modules",
+		Description: "List all modules with their file and content counts. Modules of a " +
+			"course Moodle has ended come with active=false and are listed last.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
 		Modules []store.Module `json:"modules"`
 	}, error) {

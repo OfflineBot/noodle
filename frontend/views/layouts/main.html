@@ -15,7 +15,7 @@
     </form>
     <ul>
         {{range .Modules}}
-        <li><a class="{{if eq $.Path (printf "/modules/%d" .ID)}}active{{end}}" href="/modules/{{.ID}}">{{.Name}}<span>{{.FileCount}}/{{.PreparedCount}}</span></a></li>
+        <li><a class="{{if eq $.Path (printf "/modules/%d" .ID)}}active{{end}}{{if not .Active}} past{{end}}" href="/modules/{{.ID}}">{{.Name}}<span>{{.FileCount}}/{{.PreparedCount}}</span></a></li>
         {{end}}
     </ul>
     <div class="row" style="margin-top:auto">

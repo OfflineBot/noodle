@@ -9,31 +9,37 @@ import (
 var ErrNotFound = errors.New("not found")
 
 type Module struct {
-	ID            int    `json:"id"`
-	CourseID      int    `json:"course_id"`
-	Source        string `json:"source"`
-	Name          string `json:"name"`
-	Shortname     string `json:"shortname"`
-	Semester      string `json:"semester"`
+	ID        int    `json:"id"`
+	CourseID  int    `json:"course_id"`
+	Source    string `json:"source"`
+	Name      string `json:"name"`
+	Shortname string `json:"shortname"`
+	Semester  string `json:"semester"`
+	// Active is what Moodle reports: a course that has ended is not active.
+	// Manual modules are always active.
+	Active        bool   `json:"active"`
 	DescriptionMD string `json:"description_md"`
 	UpdatedAt     string `json:"updated_at"`
 	FileCount     int    `json:"file_count"`
 	PreparedCount int    `json:"prepared_count"`
 }
 
-const moduleColumns = `m.id, m.course_id, m.source, m.name, m.shortname, m.semester, m.description_md, m.updated_at,
+const moduleColumns = `m.id, m.course_id, m.source, m.name, m.shortname, m.semester, m.active,
+	m.description_md, m.updated_at,
 	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area = 'original' AND f.archived = 0),
 	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area != 'original' AND f.archived = 0)`
 
 func scanModule(row interface{ Scan(...any) error }) (Module, error) {
 	var m Module
-	err := row.Scan(&m.ID, &m.CourseID, &m.Source, &m.Name, &m.Shortname, &m.Semester,
+	err := row.Scan(&m.ID, &m.CourseID, &m.Source, &m.Name, &m.Shortname, &m.Semester, &m.Active,
 		&m.DescriptionMD, &m.UpdatedAt, &m.FileCount, &m.PreparedCount)
 	return m, err
 }
 
 func ListModules(db *sql.DB) ([]Module, error) {
-	rows, err := db.Query(`SELECT ` + moduleColumns + ` FROM modules m ORDER BY m.semester DESC, m.name`)
+	// Running courses first: they are what the user works on.
+	rows, err := db.Query(`SELECT ` + moduleColumns + ` FROM modules m
+		ORDER BY m.active DESC, m.semester DESC, m.name`)
 	if err != nil {
 		return nil, fmt.Errorf("list modules: %w", err)
 	}
@@ -63,15 +69,16 @@ func GetModule(db *sql.DB, id int) (Module, error) {
 
 // UpsertModule creates or refreshes the module of a Moodle course and returns its id.
 // The description is owned by the user and never touched here.
-func UpsertModule(db *sql.DB, courseID int, name, shortname, semester string) (int, error) {
-	_, err := db.Exec(`INSERT INTO modules (course_id, name, shortname, semester)
-		VALUES (?, ?, ?, ?)
+func UpsertModule(db *sql.DB, courseID int, name, shortname, semester string, active bool) (int, error) {
+	_, err := db.Exec(`INSERT INTO modules (course_id, name, shortname, semester, active)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (course_id) DO UPDATE SET
 			name = excluded.name,
 			shortname = excluded.shortname,
 			semester = excluded.semester,
+			active = excluded.active,
 			updated_at = datetime('now')`,
-		courseID, name, shortname, semester)
+		courseID, name, shortname, semester, active)
 	if err != nil {
 		return 0, fmt.Errorf("upsert module %d: %w", courseID, err)
 	}
