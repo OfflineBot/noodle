@@ -591,11 +591,9 @@ async function settings() {
           <span class="spacer"></span>
           <button class="link" data-unarchive="${m.id}">Unarchive</button>
         </li>`).join('')}</ul>`
-        : '<p class="muted small">None. Archiving a course keeps every file and keeps it syncing, it only takes it out of the course list.</p>'}
-    </div>
+        : '<p class="muted small">None. Archiving a course keeps every file and keeps it syncing, it only takes it out of the course list.</p>'}`)}
 
-    <div class="card">
-      <h2>MCP</h2>
+    ${foldable('mcp', 'MCP', undefined, `
       <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="cmd">Copy</button></div>
       <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
       <div class="copy"><pre>${esc(rules)}</pre><button class="ghost" data-copy="rules">Copy</button></div>

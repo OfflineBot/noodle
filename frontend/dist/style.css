@@ -618,13 +618,24 @@ ul.people li {
   padding: .8rem 1rem;
 }
 
-.card.log summary {
+/* A fold's title sits on the line of its arrow: the heading inside the summary
+   would otherwise be a block of its own below it. */
+details.card > summary {
   cursor: pointer;
-  font-size: 15px;
-  font-weight: 600;
 }
 
-.card.log table {
+/* Inline, so the title shares the line with the arrow. Changing the summary's
+   own display would take the arrow away. */
+details.card > summary h2 {
+  display: inline;
+  margin: 0;
+}
+
+details.card[open] > summary {
+  margin-bottom: .8rem;
+}
+
+.card table.log {
   border-collapse: collapse;
   display: block;
   margin-top: .5rem;
@@ -633,7 +644,7 @@ ul.people li {
   width: 100%;
 }
 
-.card.log td {
+.card table.log td {
   border-bottom: 1px solid color-mix(in srgb, var(--surface0) 60%, transparent);
   padding: .2rem .5rem .2rem 0;
   vertical-align: top;
