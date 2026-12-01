@@ -19,14 +19,22 @@ type fakeSource struct {
 	files  []moodle.File
 	bodies map[string]string
 	text   string // what the course page itself says
+	second bool   // a second course, to catch what collides across them
 	ended  bool   // a course Moodle has ended; zero means it still runs
 }
 
 func (f *fakeSource) CourseText(int) (string, error) { return f.text, nil }
 
 func (f *fakeSource) Courses() ([]moodle.Course, error) {
-	return []moodle.Course{{ID: 1, Name: "Datenbanken", Shortname: "DB",
-		Semester: "WiSe 2026/2027", Active: !f.ended}}, nil
+	courses := []moodle.Course{{ID: 1, Name: "Datenbanken", Shortname: "DB",
+		Semester: "WiSe 2026/2027", Active: !f.ended}}
+	// A second course, because everything that is written once per course can
+	// collide with the one before it.
+	if f.second {
+		courses = append(courses, moodle.Course{ID: 2, Name: "Analysis",
+			Shortname: "AN", Semester: "WiSe 2026/2027", Active: !f.ended})
+	}
+	return courses, nil
 }
 
 func (f *fakeSource) Files(int) ([]moodle.File, error) { return f.files, nil }
@@ -421,7 +429,8 @@ func TestIntervalFloor(t *testing.T) {
 // The text a professor writes straight onto the course page is not a file
 // anywhere, so the sync keeps it as one - searchable at once, since it is text.
 func TestCourseTextBecomesAFile(t *testing.T) {
-	src := &fakeSource{bodies: map[string]string{}, text: "## Woche 1\n\nBSBS: Was ist ein Black Swan?"}
+	src := &fakeSource{bodies: map[string]string{}, second: true,
+		text: "## Woche 1\n\nBSBS: Was ist ein Black Swan?"}
 	service, _ := newService(t, src)
 	db := service.db
 
@@ -440,6 +449,11 @@ func TestCourseTextBecomesAFile(t *testing.T) {
 	}
 	if text == nil {
 		t.Fatalf("no %s among %+v", CourseText, files)
+	}
+	// Both courses, not just the first: the file carries no Moodle url, and a
+	// unique index over that column would let only one of them exist.
+	if len(files) != 2 {
+		t.Fatalf("one file per course expected, got %+v", files)
 	}
 	if text.DocType != "markdown" || !text.HasText {
 		t.Fatalf("unexpected file %+v", *text)
