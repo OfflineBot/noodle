@@ -256,10 +256,10 @@ const PROCESSED = [
   ['exams', 'Practice exams'],
 ]
 const INFO_KINDS = [
-  ['prof_hints', 'Professor'],
+  ['note', 'Note'],
   ['email', 'Mail'],
-  ['note', 'Notes'],
 ]
+const KIND_LABEL = { ...Object.fromEntries(INFO_KINDS), prof_hints: 'Exam', old_exam: 'Old exam' }
 
 async function course(id, tab, sub) {
   const [m, areas] = await Promise.all([api(`/modules/${id}`), api(`/modules/${id}/areas`)])
@@ -321,13 +321,16 @@ async function course(id, tab, sub) {
 
   if (tab === 'info') {
     const own = await api(`/modules/${id}/files?area=own`)
-    const label = Object.fromEntries(INFO_KINDS)
     content.innerHTML = `
       ${m.description_md ? `<div class="card md">${md(m.description_md)}</div>` : ''}
       ${canWrite ? '<button id="new">New note</button>' : ''}`
     const add = document.getElementById('new')
     if (add) add.onclick = () => edit(null, id)
-    fileList(content, own.filter((f) => label[f.kind]), (f) => label[f.kind])
+    // The exam information first, then the notes and mails. Old exams belong to
+    // the originals, not here.
+    const info = own.filter((f) => f.kind !== 'old_exam')
+      .sort((a, b) => (a.kind === 'prof_hints' ? -1 : b.kind === 'prof_hints' ? 1 : 0))
+    fileList(content, info, (f) => KIND_LABEL[f.kind] || f.kind)
   }
 }
 
@@ -380,6 +383,7 @@ const viewer = document.getElementById('viewer')
 const vbody = document.getElementById('viewer-body')
 const dl = document.getElementById('viewer-download')
 const editBtn = document.getElementById('viewer-edit')
+const delBtn = document.getElementById('viewer-delete')
 document.getElementById('viewer-close').onclick = () => viewer.close()
 viewer.addEventListener('close', () => (vbody.innerHTML = ''))
 
@@ -392,6 +396,17 @@ async function openFile(f) {
   // Everything written as markdown outside the Moodle originals can be edited.
   editBtn.hidden = !(canWrite && f.doc_type === 'markdown' && f.area !== 'original')
   editBtn.onclick = () => edit(f, f.module_id)
+  // An original belongs to the sync and would come back with the next run; what
+  // was written or uploaded here can go.
+  delBtn.hidden = !(canWrite && f.area !== 'original')
+  delBtn.onclick = async () => {
+    if (!(await ask(`Delete ${f.title || f.filename}?`,
+      'The file and its text are gone for good. The originals it came from stay.',
+      'Delete'))) return
+    await api(`/files/${f.id}`, { method: 'DELETE' })
+    viewer.close()
+    route()
+  }
   vbody.innerHTML = '<p class="empty">Loading…</p>'
   if (!viewer.open) viewer.showModal()
 
@@ -435,7 +450,7 @@ function noPreview(f, url) {
 async function edit(f, moduleId) {
   const body = f ? (await api(`/files/${f.id}/body`)).body_md : ''
   document.getElementById('viewer-title').textContent = f ? 'Edit' : 'New note'
-  dl.hidden = editBtn.hidden = true
+  dl.hidden = editBtn.hidden = delBtn.hidden = true
   vbody.innerHTML = `
     <form class="editor">
       <div class="editor-bar">
@@ -732,7 +747,7 @@ async function editPerson(username) {
   const person = await api(`/users/${encodeURIComponent(username)}`)
     .catch(() => ({ username, markdown: '', updated_at: '' }))
   document.getElementById('viewer-title').textContent = person.username || username
-  dl.hidden = editBtn.hidden = true
+  dl.hidden = editBtn.hidden = delBtn.hidden = true
   vbody.innerHTML = `
     <form class="editor">
       <div class="editor-bar">
