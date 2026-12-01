@@ -136,6 +136,10 @@ step by step - connection saved, site reachable, login, courses - and shows the
 first step that fails with what Moodle answered, instead of only reporting that
 the sync failed. The settings page also shows the result of the last sync run.
 
+Not over MCP: the Moodle username and password. They are entered once through
+`PUT /api/moodle`, so a credential never passes through an agent's context; an
+agent can test the connection and read its status, nothing more.
+
 ## Security
 
 - No user accounts: one read token, one write token, one frontend password. The
@@ -236,6 +240,9 @@ tools, the write token gets all of them.
 | `get_general_info` | read | the markdown that counts for all modules |
 | `get_file_image` | read | a picture as image content |
 | `extract_text` | write | pull the text out of an original into the ai area |
+| `get_sync_status` | read | is a sync running, its step, next run, last result |
+| `get_moodle_status` | read | whether a connection exists and where it points |
+| `get_logs` | read | the stored log, newest first |
 | `get_settings` | read | sync interval and big file limit |
 | `update_module_description` | write | replace the markdown description |
 | `write_markdown_file` | write | write a summary, flashcard set, exercise, learning path …; same title overwrites |
@@ -246,6 +253,8 @@ tools, the write token gets all of them.
 | `create_module` | write | add a module for a subject without a Moodle course |
 | `delete_module` | write | delete a manual module with its files |
 | `set_settings` | write | sync interval and big file limit |
+| `start_sync` | write | pull from Moodle, answers at once |
+| `check_moodle_connection` | write | test the stored connection step by step |
 
 Agents cannot write the original area; that is the sync's alone. Files written
 over MCP are marked as AI generated and keep the agent name, their version and

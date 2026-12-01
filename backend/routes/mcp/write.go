@@ -9,6 +9,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/OfflineBot/noodle/backend/service/content"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
@@ -212,6 +213,28 @@ func addWriteTools(server *sdk.Server, d Deps) {
 			}
 		}
 		return nil, okOutput{OK: true}, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "start_sync",
+		Description: "Pull the newest material from Moodle. Returns at once, the run takes " +
+			"minutes; follow it with get_sync_status. Refused while one is already running.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, okOutput, error) {
+		err := d.Sync.Start("manual")
+		return nil, okOutput{OK: err == nil}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "check_moodle_connection",
+		Description: "Test the stored Moodle connection step by step - saved, site reachable, " +
+			"login, courses - and report the step that fails. Uses the stored password, which " +
+			"stays where it is.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
+		Checks []moodle.Check `json:"checks"`
+	}, error) {
+		return nil, struct {
+			Checks []moodle.Check `json:"checks"`
+		}{Checks: d.Moodle.Diagnose()}, nil
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
