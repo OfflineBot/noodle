@@ -25,6 +25,7 @@ type stubSource struct{}
 
 func (stubSource) Courses() ([]moodle.Course, error) { return nil, nil }
 func (stubSource) Files(int) ([]moodle.File, error)  { return nil, nil }
+func (stubSource) CourseText(int) (string, error)    { return "", nil }
 func (stubSource) Download(moodle.File) (io.ReadCloser, error) {
 	return nil, fiber.ErrNotImplemented
 }

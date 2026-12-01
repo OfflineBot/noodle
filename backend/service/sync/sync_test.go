@@ -18,8 +18,11 @@ import (
 type fakeSource struct {
 	files  []moodle.File
 	bodies map[string]string
-	ended  bool // a course Moodle has ended; zero means it still runs
+	text   string // what the course page itself says
+	ended  bool   // a course Moodle has ended; zero means it still runs
 }
+
+func (f *fakeSource) CourseText(int) (string, error) { return f.text, nil }
 
 func (f *fakeSource) Courses() ([]moodle.Course, error) {
 	return []moodle.Course{{ID: 1, Name: "Datenbanken", Shortname: "DB",
@@ -410,5 +413,55 @@ func TestIntervalFloor(t *testing.T) {
 	}
 	if got := service.Interval(time.Hour); got != MinInterval {
 		t.Fatalf("stored 1 minute gives %v, want the floor", got)
+	}
+}
+
+// The text a professor writes straight onto the course page is not a file
+// anywhere, so the sync keeps it as one - searchable at once, since it is text.
+func TestCourseTextBecomesAFile(t *testing.T) {
+	src := &fakeSource{bodies: map[string]string{}, text: "## Woche 1\n\nBSBS: Was ist ein Black Swan?"}
+	service, _ := newService(t, src)
+	db := service.db
+
+	if _, err := service.Run("scheduler"); err != nil {
+		t.Fatal(err)
+	}
+	files, err := store.FindFiles(db, store.FileFilter{Area: areas.Original})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text *store.File
+	for i, f := range files {
+		if f.Filename == CourseText {
+			text = &files[i]
+		}
+	}
+	if text == nil {
+		t.Fatalf("no %s among %+v", CourseText, files)
+	}
+	if text.DocType != "markdown" || !text.HasText {
+		t.Fatalf("unexpected file %+v", *text)
+	}
+	hits, err := store.Search(db, "Black Swan", 0, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) == 0 {
+		t.Fatal("the page text has to be searchable without extracting anything")
+	}
+
+	// Taken off the page again, the file goes with it.
+	src.text = ""
+	if _, err := service.Run("scheduler"); err != nil {
+		t.Fatal(err)
+	}
+	files, err = store.ListFiles(db, 1, areas.Original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if f.Filename == CourseText {
+			t.Fatal("the file stayed although the page has no text left")
+		}
 	}
 }

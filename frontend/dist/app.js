@@ -543,11 +543,19 @@ async function settings() {
       },
     },
   }, null, 2)
-  // Claude Code rules: reading tools run unasked, writing tools always ask.
+  // Claude Code rules, in two flavours: asked for every write, or allowed once
+  // and never asked again.
+  const tool = (t) => `mcp__noodle__${t}`
   const rules = JSON.stringify({
     permissions: {
-      allow: mcp.read_tools.map((t) => `mcp__noodle__${t}`),
-      ask: mcp.write_tools.map((t) => `mcp__noodle__${t}`),
+      allow: mcp.read_tools.map(tool),
+      ask: mcp.write_tools.map(tool),
+    },
+  }, null, 2)
+  const trusting = JSON.stringify({
+    permissions: {
+      allow: [...mcp.read_tools, ...mcp.write_tools].map(tool),
+      ask: [tool('delete_file'), tool('delete_module'), tool('delete_user')],
     },
   }, null, 2)
 
@@ -612,6 +620,8 @@ async function settings() {
       <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="cmd">Copy</button></div>
       <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
       <div class="copy"><pre>${esc(rules)}</pre><button class="ghost" data-copy="rules">Copy</button></div>
+      <p class="muted small">Or approve writing once and for all – deleting still asks:</p>
+      <div class="copy"><pre>${esc(trusting)}</pre><button class="ghost" data-copy="trusting">Copy</button></div>
       <p class="muted small">Desktop app – <code>claude_desktop_config.json</code>:</p>
       <div class="copy"><pre>${esc(desktop)}</pre><button class="ghost" data-copy="desktop">Copy</button></div>`)}
 
@@ -727,7 +737,7 @@ async function settings() {
     if (name) editPerson(name)
   }
 
-  const snippets = { cmd, rules, desktop }
+  const snippets = { cmd, rules, trusting, desktop }
   for (const b of app.querySelectorAll('[data-copy]')) {
     b.onclick = () => copy(b, snippets[b.dataset.copy])
   }

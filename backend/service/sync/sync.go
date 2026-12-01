@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -237,7 +238,71 @@ func (s *Service) sync() (Stats, error) {
 	return stats, nil
 }
 
+// CourseText is the file the text of the course page is kept in. It is written
+// by the sync like any original, and unlike a pdf it is text already, so it is
+// searchable the moment it arrives.
+const CourseText = "moodle_text.md"
+
+// syncCourseText keeps that file in step with the page: written when there is
+// text, removed when there is none left. It returns the id it wrote, because
+// the file stands in no Moodle file list and the clean-up below would take it
+// for one that is gone.
+func (s *Service) syncCourseText(moduleID int, course moodle.Course) (int, error) {
+	text, err := s.src.CourseText(course.ID)
+	if err != nil {
+		return 0, fmt.Errorf("text of course %d: %w", course.ID, err)
+	}
+	path := s.files.RelPath(moduleID, areas.Original, CourseText)
+	existing, err := store.FindFileByPath(s.db, path)
+	found := err == nil
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return 0, err
+	}
+
+	if strings.TrimSpace(text) == "" {
+		if !found {
+			return 0, nil
+		}
+		if err := s.files.Remove(existing.RelPath); err != nil {
+			slog.Warn("course text not removed", "path", existing.RelPath, "err", err)
+		}
+		return 0, store.DeleteFile(s.db, existing.ID)
+	}
+
+	body := "# " + course.Name + "\n\n" + text + "\n"
+	saved, err := s.files.Save(moduleID, areas.Original, CourseText, strings.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	row := store.File{
+		ModuleID: moduleID,
+		Source:   "moodle",
+		Area:     areas.Original,
+		Filename: CourseText,
+		Title:    "Text on the Moodle page",
+		RelPath:  saved.RelPath,
+		Mime:     "text/markdown",
+		DocType:  "markdown",
+		Size:     saved.Size,
+		SHA256:   saved.SHA256,
+	}
+	fileID := 0
+	if found {
+		fileID = existing.ID
+		if err := store.ReplaceFile(s.db, fileID, row); err != nil {
+			return 0, err
+		}
+	} else if fileID, err = store.InsertFile(s.db, row); err != nil {
+		return 0, err
+	}
+	return fileID, store.SetExtraction(s.db, fileID, body, "markdown")
+}
+
 func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) error {
+	textID, err := s.syncCourseText(moduleID, course)
+	if err != nil {
+		return err
+	}
 	remote, err := s.src.Files(course.ID)
 	if err != nil {
 		return fmt.Errorf("list files of course %d: %w", course.ID, err)
@@ -251,7 +316,10 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 		byURL[f.MoodleURL] = f
 	}
 
-	seen := make(map[int]bool, len(remote))
+	seen := make(map[int]bool, len(remote)+1)
+	if textID != 0 {
+		seen[textID] = true
+	}
 	for i, rf := range remote {
 		s.setStep(fmt.Sprintf("%s: file %d/%d %s", course.Name, i+1, len(remote), rf.Name))
 		existing, isKnown := byURL[rf.URL]
@@ -288,7 +356,7 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			Title:          rf.Title,
 			RelPath:        saved.RelPath,
 			Mime:           rf.Mime,
-			DocType:        moodle.DocType(rf.Mime),
+			DocType:        moodle.DocType(rf.Mime, rf.Name),
 			Size:           saved.Size,
 			SHA256:         saved.SHA256,
 			MoodleURL:      rf.URL,
