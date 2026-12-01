@@ -329,3 +329,38 @@ func TestEveryToolIsMarkedReadOrWrite(t *testing.T) {
 		t.Fatalf("ToolNames knows %d tools, the server lists %d", len(read)+len(write), len(marks))
 	}
 }
+
+// download_file is a reading tool and hands back the stored bytes untouched.
+func TestDownloadFileReturnsTheOriginalBytes(t *testing.T) {
+	handler := testHandler(t)
+	_, response := post(t, handler, "write", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"upload_file","arguments":
+		{"module_id":1,"area":"own","kind":"old_exam","filename":"klausur.pdf","mime":"application/pdf",
+		"content_base64":"JVBERi0xLjQKQWx0a2xhdXN1cg=="}}}`)
+	result := response["result"].(map[string]any)
+	if result["isError"] == true {
+		t.Fatalf("upload_file failed: %v", result)
+	}
+	fileID := int(result["structuredContent"].(map[string]any)["file_id"].(float64))
+
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":
+		{"name":"download_file","arguments":{"file_id":`+strconv.Itoa(fileID)+`}}}`)
+	result = response["result"].(map[string]any)
+	if result["isError"] == true {
+		t.Fatalf("download_file failed: %v", result)
+	}
+	var resource map[string]any
+	for _, c := range result["content"].([]any) {
+		if c := c.(map[string]any); c["type"] == "resource" {
+			resource = c["resource"].(map[string]any)
+		}
+	}
+	if resource == nil {
+		t.Fatalf("no embedded resource in %v", result)
+	}
+	if resource["blob"] != "JVBERi0xLjQKQWx0a2xhdXN1cg==" || resource["mimeType"] != "application/pdf" {
+		t.Fatalf("resource = %v", resource)
+	}
+	if !strings.HasSuffix(resource["uri"].(string), "/klausur.pdf") {
+		t.Fatalf("uri = %v", resource["uri"])
+	}
+}

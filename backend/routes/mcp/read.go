@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"net/url"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -241,6 +242,43 @@ func addReadTools(server *sdk.Server, d Deps) {
 		return &sdk.CallToolResult{Content: []sdk.Content{
 			&sdk.TextContent{Text: file.Filename},
 			&sdk.ImageContent{Data: raw, MIMEType: mime},
+		}}, nil, nil
+	})
+
+	readTool(server, &sdk.Tool{
+		Name: "download_file",
+		Description: "Download a file exactly as it is stored - a pdf, a slide deck, a " +
+			"spreadsheet, a recording - to save it or hand it on. It comes back as an embedded " +
+			"resource with the original bytes, up to 10 MB. A larger file is fetched over HTTP " +
+			"from the path the error names.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		FileID int `json:"file_id"`
+	}) (*sdk.CallToolResult, any, error) {
+		file, err := store.GetFile(d.DB, in.FileID)
+		if err != nil {
+			return nil, nil, err
+		}
+		raw := fmt.Sprintf("/api/files/%d/raw", file.ID)
+		if file.Size > maxUploadBytes {
+			return nil, nil, fmt.Errorf("%q is %s, larger than the %d MB a download may have here; "+
+				"fetch it from %s on this server instead",
+				file.Filename, humanSize(file.Size), maxUploadBytes/(1024*1024), raw)
+		}
+		body, err := d.Files.Read(file.RelPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		mime := file.Mime
+		if mime == "" {
+			mime = "application/octet-stream"
+		}
+		return &sdk.CallToolResult{Content: []sdk.Content{
+			&sdk.TextContent{Text: fmt.Sprintf("%s (%s), also at %s", file.Filename, humanSize(file.Size), raw)},
+			&sdk.EmbeddedResource{Resource: &sdk.ResourceContents{
+				URI:      fmt.Sprintf("noodle://files/%d/%s", file.ID, url.PathEscape(file.Filename)),
+				MIMEType: mime,
+				Blob:     body,
+			}},
 		}}, nil, nil
 	})
 

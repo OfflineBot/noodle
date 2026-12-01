@@ -252,6 +252,7 @@ client can run reads freely and ask before each write.
 | `search` | read | full text search, `include_archived` reaches the archive |
 | `get_general_info` | read | the markdown that counts for all modules |
 | `get_file_image` | read | a picture as image content |
+| `download_file` | read | the stored bytes as an embedded resource, up to 10 MB |
 | `extract_text` | write | pull the text out of an original into the ai area |
 | `get_sync_status` | read | is a sync running, its step, next run, last result |
 | `get_moodle_status` | read | whether a connection exists and where it points |
