@@ -84,6 +84,19 @@ func bearer(r *http.Request) string {
 // does not have to infer the workflow from the tool list.
 const instructions = `noodle holds the material of one Moodle course per module.
 
+Start every session like this:
+1. get_general_info - what the user wrote down for all of it: exam phase, dates,
+   priorities, how they want to be helped.
+2. list_users - if one person is listed, read get_user_info for them right away
+   and work from it. If several are, ask which one before anything else, then
+   read theirs. A person's document holds what counts for them and not for the
+   others, and it beats a general assumption.
+3. list_modules, then get_module for whatever the question is about.
+
+How noodle itself works is what follows here, and it is sent with every
+connection: it does not belong in the general document. That one is the user's
+own text, as is each person's.
+
 Every area of a module holds files:
 - original: the untouched Moodle files, written by the sync only, never writable
 - exercises, exams: exercises and practice exams taken from the originals
@@ -102,15 +115,15 @@ yours to read, it is only out of their way.
 One markdown document counts for every module, get_general_info and
 set_general_info: exam phase, dates, priorities. Read it first.
 
-Several people can share this instance. list_users names them, and
-get_user_info holds what counts for one of them and not for the others - their
-semester, where they struggle, how they want to be helped. Ask who you are
-working with when it matters, and keep that document with set_user_info. There
-are no passwords here: a name is a name.
+Several people can share this instance: a name, no password, one markdown
+document each. set_user_info keeps that document - what you learned about how
+they work, where they struggle, what to practise next - and it is theirs, so
+read it before you write it and keep what they put there.
 
-Work like this: get_general_info, list_modules, then get_module for the exam format and topics the
-user wrote down, and read the own area first - prof_hints says what the exam will
-cover. Use search or list_files plus get_file_text to read the material, and
+From there: get_module gives the exam format and the topics the user wrote down,
+and the own area comes first - prof_hints and exam_information.md say what the
+exam will cover. Use search or list_files plus get_file_text to read the
+material, and
 write results back with write_markdown_file or upload_file, passing
 source_file_ids so every prepared file points at the originals it came from.
 Writing the same title again overwrites that file and counts its version up.
