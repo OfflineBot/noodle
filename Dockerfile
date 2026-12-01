@@ -8,8 +8,9 @@ RUN cd backend && CGO_ENABLED=0 go build -trimpath -o /out/noodle .
 FROM alpine:3.22
 # tesseract reads photographed or scanned old exams; without it such uploads
 # simply carry no text.
-# tzdata lets the pages show local times instead of UTC.
-RUN apk add --no-cache tzdata tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng \
+# poppler-utils reads pdf text with its spaces intact, tesseract reads
+# photographed pages, tzdata keeps the timestamps local.
+RUN apk add --no-cache tzdata poppler-utils tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng \
     && adduser -D -u 10001 noodle && mkdir -p /data && chown noodle:noodle /data
 COPY --from=build /out/noodle /app/noodle
 # A built frontend, if one lies in frontend/dist; otherwise this is API only.
