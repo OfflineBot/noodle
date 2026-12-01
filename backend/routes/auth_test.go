@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -28,6 +30,11 @@ func (stubSource) Download(moodle.File) (io.ReadCloser, error) {
 
 func testApp(t *testing.T) *fiber.App {
 	t.Helper()
+	return testAppWithFrontend(t, t.TempDir())
+}
+
+func testAppWithFrontend(t *testing.T, frontendDir string) *fiber.App {
+	t.Helper()
 	dir := t.TempDir()
 	db, err := store.Open(dir)
 	if err != nil {
@@ -42,7 +49,7 @@ func testApp(t *testing.T) *fiber.App {
 	cfg := config.Config{
 		Token:            "secret",
 		FrontendPassword: "pw",
-		FrontendDir:      t.TempDir(),
+		FrontendDir:      frontendDir,
 		CORSOrigins:      []string{"http://localhost:5173"},
 	}
 	account := moodle.NewAccount(db, cfg.Token)
@@ -317,5 +324,26 @@ func TestVisitsAndStats(t *testing.T) {
 	}
 	if strings.Contains(string(raw), "203.0.113.7") {
 		t.Fatalf("an address must not be stored: %s", raw)
+	}
+}
+
+// A deploy has to be visible: the pages revalidate instead of sitting in a CDN
+// for hours.
+func TestFrontendIsNotCachedForLong(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<title>noodle</title>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := testAppWithFrontend(t, dir)
+
+	for _, path := range []string{"/", "/index.html"} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		response, err := app.Test(request, -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := response.Header.Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("%s: Cache-Control = %q", path, got)
+		}
 	}
 }
