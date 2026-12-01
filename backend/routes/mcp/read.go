@@ -309,9 +309,11 @@ func addReadTools(server *sdk.Server, d Deps) {
 
 	readTool(server, &sdk.Tool{
 		Name: "search",
-		Description: "Full text search over everything that has text: prepared files, uploads " +
-			"and the originals that were run through extract_text. An original nobody has " +
-			"extracted yet is not in here - find those with list_files.",
+		Description: "Searches the names of the files, their titles and the name of their " +
+			"course, and the text of everything that has text: prepared files, uploads and " +
+			"the originals that were run through extract_text. Every hit says which of the " +
+			"two it was, match=name or match=text, and a text hit carries a snippet. An " +
+			"original nobody has extracted yet is found by its name only.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		Query    string `json:"query"`
 		ModuleID int    `json:"module_id,omitempty" jsonschema:"limit the search to one module"`

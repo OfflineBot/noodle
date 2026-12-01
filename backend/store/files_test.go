@@ -113,3 +113,67 @@ func TestBigFilesAreMarked(t *testing.T) {
 		t.Fatalf("limit 0 turns the mark off: %+v %v", file, err)
 	}
 }
+
+// Someone searching usually remembers a name, and most originals carry no text
+// at all, so a name has to count as a hit.
+func TestSearchFindsNamesAndText(t *testing.T) {
+	db := testDB(t)
+	moduleID, err := UpsertModule(db, 7, "Kostenrechnung", "KR", "WiSe", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := InsertFile(db, File{
+		ModuleID: moduleID, Source: "moodle", Area: "original",
+		Filename: "alt_klausur_2025.pdf", RelPath: "7/original/alt_klausur_2025.pdf", SHA256: "a",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	withText, err := InsertFile(db, File{
+		ModuleID: moduleID, Source: "own", Area: "ai", Filename: "zusammenfassung.md",
+		Title: "Deckungsbeitrag", RelPath: "7/ai/zusammenfassung.md", SHA256: "b",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SetExtraction(db, withText, "Der Deckungsbeitrag deckt die Fixkosten", "markdown"); err != nil {
+		t.Fatal(err)
+	}
+
+	// A file name, although nothing was ever extracted from that file.
+	hits, err := Search(db, "klausur", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].FileID != original || hits[0].Match != MatchName {
+		t.Fatalf("name search = %+v", hits)
+	}
+	if hits[0].Module != "Kostenrechnung" {
+		t.Fatalf("a hit says which course it is in: %+v", hits[0])
+	}
+
+	// The course name counts too, so one can pull up everything of a subject.
+	if hits, err = Search(db, "kostenrechnung", 0, 10); err != nil || len(hits) != 2 {
+		t.Fatalf("course search = %+v %v", hits, err)
+	}
+
+	// Two terms have to appear together.
+	if hits, err = Search(db, "klausur zusammenfassung", 0, 10); err != nil || len(hits) != 0 {
+		t.Fatalf("both terms = %+v %v", hits, err)
+	}
+
+	// Text still counts, and a name hit comes first.
+	if hits, err = Search(db, "Fixkosten", 0, 10); err != nil || len(hits) != 1 ||
+		hits[0].Match != MatchText || hits[0].Snippet == "" {
+		t.Fatalf("text search = %+v %v", hits, err)
+	}
+	if hits, err = Search(db, "Deckungsbeitrag", 0, 10); err != nil || len(hits) != 1 ||
+		hits[0].Match != MatchName {
+		t.Fatalf("a title is a name: %+v %v", hits, err)
+	}
+
+	// A typed wildcard is a character, not a wildcard.
+	if hits, err = Search(db, "%", 0, 10); err != nil || len(hits) != 0 {
+		t.Fatalf("percent = %+v %v", hits, err)
+	}
+}
