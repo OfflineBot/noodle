@@ -96,6 +96,8 @@ cookie `POST /api/login` sets from the website password. Errors come back as
 | `PUT` | `/modules/:id/description` | `{markdown}` |
 | `PUT` | `/modules/:id/archived` | `{archived}` - fold a module away, it keeps syncing |
 | `GET` | `/files?module=&area=&kind=` | files across modules, every filter optional |
+| `GET` | `/export` | everything made here as one zip, token only |
+| `POST` | `/import` | merge such a zip, multipart `file`, token only |
 | `GET` | `/modules/:id/files?area=` | the files of a module |
 | `POST` | `/modules/:id/files` | upload, multipart `file`, `area`, `kind` |
 | `POST` | `/modules/:id/markdown` | write a markdown file into an area |
