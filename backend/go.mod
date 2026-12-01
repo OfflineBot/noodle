@@ -5,18 +5,14 @@ go 1.26.2
 require (
 	github.com/OfflineBot/nicht-libs/moodle v0.0.0-20260910111344-7f1f143dbef5
 	github.com/gofiber/fiber/v2 v2.52.6
-	github.com/gofiber/template/html/v2 v2.1.3
 	github.com/ledongthuc/pdf v0.0.0-20261125152515-e8918f005efa
 	github.com/modelcontextprotocol/go-sdk v1.9.0
-	github.com/yuin/goldmark v1.8.7
 	modernc.org/sqlite v1.34.5
 )
 
 require (
 	github.com/andybalholm/brotli v1.1.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
-	github.com/gofiber/template v1.8.3 // indirect
-	github.com/gofiber/utils v1.1.0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/klauspost/compress v1.17.9 // indirect

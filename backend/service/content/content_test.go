@@ -209,16 +209,54 @@ func TestManualModuleCreateAndDelete(t *testing.T) {
 	}
 }
 
-// OCR is the only way a picture gets text, and only when asked for.
-func TestReadImageRefusesOtherFiles(t *testing.T) {
+// An original is opened up on request: the text lands in the ai area as a file
+// derived from it, and the original itself is not touched.
+func TestExtractTextKeepsTheTextInTheAIArea(t *testing.T) {
 	service := testService(t)
-	fileID, err := service.WriteMarkdown(Markdown{ModuleID: 1, Area: areas.AI,
-		Title: "Summary", BodyMD: "text"})
+	saved, err := service.files.Save(1, areas.Original, "skript.txt",
+		strings.NewReader("Normalformen und Transaktionen"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ReadImage(fileID); err == nil {
-		t.Fatal("a markdown file is not an image")
+	originalID, err := store.InsertFile(service.db, store.File{
+		ModuleID: 1, Source: "moodle", Area: areas.Original, Filename: "skript.txt",
+		RelPath: saved.RelPath, Mime: "text/plain", DocType: "text", Size: saved.Size,
+		SHA256: saved.SHA256,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newID, text, err := service.ExtractText(originalID, "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "Transaktionen") {
+		t.Fatalf("text = %q", text)
+	}
+	extracted, err := store.GetFile(service.db, newID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if extracted.Area != areas.AI || !extracted.IsAI || extracted.GeneratedBy != "agent" {
+		t.Fatalf("unexpected file %+v", extracted)
+	}
+	if len(extracted.SourceFiles) != 1 || extracted.SourceFiles[0] != originalID {
+		t.Fatalf("the text must point at its original: %+v", extracted.SourceFiles)
+	}
+	// The original keeps no text of its own.
+	original, err := store.GetFile(service.db, originalID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if original.HasText {
+		t.Fatal("an original must stay untouched")
+	}
+
+	// A second run refreshes the same file instead of adding another one.
+	againID, _, err := service.ExtractText(originalID, "agent")
+	if err != nil || againID != newID {
+		t.Fatalf("second extraction = %d %v, want %d", againID, err, newID)
 	}
 }
 

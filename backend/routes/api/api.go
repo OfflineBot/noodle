@@ -51,7 +51,7 @@ func Register(r fiber.Router, h *Handler) {
 	r.Get("/files/:id/body", h.getFileBody)
 	r.Put("/files/:id/body", h.putFileBody)
 	r.Put("/files/:id", h.updateFile)
-	r.Post("/files/:id/ocr", h.readImage)
+	r.Post("/files/:id/extract", h.extractText)
 	r.Delete("/files/:id", h.deleteFile)
 
 	r.Get("/search", h.search)

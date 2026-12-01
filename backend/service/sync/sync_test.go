@@ -57,7 +57,7 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 			"https://m/1/uebung.txt": "Aufgabe 1",
 		},
 	}
-	service, _ := newService(t, src)
+	service, files := newService(t, src)
 
 	stats, err := service.Run("manual")
 	if err != nil {
@@ -84,22 +84,18 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 		t.Fatalf("file count = %d, want 2", module.FileCount)
 	}
 
-	// The extracted text is searchable.
-	hits, err := store.Search(service.db, "Normalformen", 0, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(hits) != 1 || hits[0].Area != areas.Original {
-		t.Fatalf("unexpected hits %+v", hits)
+	// Originals are stored as they came and carry no text of their own.
+	if hits, err := store.Search(service.db, "Normalformen", 0, 10); err != nil || len(hits) != 0 {
+		t.Fatalf("an original must not be indexed: %+v %v", hits, err)
 	}
 
 	// Changed in Moodle: the old version is replaced, derived content dropped.
-	files, err := store.ListFiles(service.db, module.ID, areas.Original)
+	list, err := store.ListFiles(service.db, module.ID, areas.Original)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var skriptID int
-	for _, f := range files {
+	for _, f := range list {
 		if f.Filename == "skript.txt" {
 			skriptID = f.ID
 		}
@@ -126,12 +122,22 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	if _, err := store.GetFile(service.db, derivedID); err == nil {
 		t.Fatal("the file derived from the changed original must be gone")
 	}
-	text, err := store.GetExtraction(service.db, skriptID)
+	// The bytes on disk are the new ones.
+	skript, err := store.GetFile(service.db, skriptID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text != "Normalformen und Transaktionen" {
-		t.Fatalf("extraction not refreshed: %q", text)
+	stored, err := files.Open(skript.RelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stored.Close()
+	raw, err := io.ReadAll(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != "Normalformen und Transaktionen" {
+		t.Fatalf("bytes not refreshed: %q", raw)
 	}
 
 	// Removed in Moodle: deleted locally, for good.
@@ -143,15 +149,12 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	if stats.Deleted != 1 {
 		t.Fatalf("deleted = %d, want 1", stats.Deleted)
 	}
-	files, err = store.ListFiles(service.db, module.ID, areas.Original)
+	list, err = store.ListFiles(service.db, module.ID, areas.Original)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 1 {
-		t.Fatalf("file count after delete = %d, want 1", len(files))
-	}
-	if hits, err := store.Search(service.db, "Aufgabe", 0, 10); err != nil || len(hits) != 0 {
-		t.Fatalf("search index not cleaned: hits=%+v err=%v", hits, err)
+	if len(list) != 1 {
+		t.Fatalf("file count after delete = %d, want 1", len(list))
 	}
 }
 
@@ -251,11 +254,6 @@ func TestBigOriginalsArePulledAndMarked(t *testing.T) {
 			t.Fatalf("bytes missing for %s: %v", f.Filename, err)
 		}
 	}
-	// A big file stays searchable and readable, it is only marked.
-	hits, err := store.Search(service.db, "recording", 0, 10)
-	if err != nil || len(hits) != 1 || !hits[0].Big {
-		t.Fatalf("big file must be searchable and marked: %+v %v", hits, err)
-	}
 }
 
 func TestFilesOfTheSameNameDoNotCollide(t *testing.T) {
@@ -269,7 +267,7 @@ func TestFilesOfTheSameNameDoNotCollide(t *testing.T) {
 			"https://m/1/woche2/folien.txt": "Woche 2",
 		},
 	}
-	service, _ := newService(t, src)
+	service, files := newService(t, src)
 
 	stats, err := service.Run("manual")
 	if err != nil {
@@ -278,12 +276,29 @@ func TestFilesOfTheSameNameDoNotCollide(t *testing.T) {
 	if stats.Added != 2 {
 		t.Fatalf("added = %d, want both files", stats.Added)
 	}
-	hits, err := store.Search(service.db, "Woche", 0, 10)
+
+	list, err := store.ListFiles(service.db, 1, areas.Original)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hits) != 2 {
-		t.Fatalf("both files must keep their own content: %+v", hits)
+	if len(list) != 2 {
+		t.Fatalf("both files must exist: %+v", list)
+	}
+	bodies := map[string]bool{}
+	for _, f := range list {
+		handle, err := files.Open(f.RelPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := io.ReadAll(handle)
+		handle.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		bodies[string(raw)] = true
+	}
+	if !bodies["Woche 1"] || !bodies["Woche 2"] {
+		t.Fatalf("both files must keep their own content: %v", bodies)
 	}
 }
 

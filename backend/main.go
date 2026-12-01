@@ -7,16 +7,12 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"strings"
 	"syscall"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/template/html/v2"
 
 	"github.com/OfflineBot/noodle/backend/config"
 	"github.com/OfflineBot/noodle/backend/routes"
-	"github.com/OfflineBot/noodle/backend/routes/web"
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
 	"github.com/OfflineBot/noodle/backend/service/logs"
@@ -73,13 +69,7 @@ func run(configPath string) error {
 	defer stop()
 	syncService.StartScheduler(ctx, cfg.SyncInterval)
 
-	engine := html.New(filepath.Join(cfg.FrontendDir, "views"), ".html")
-	engine.AddFunc("md", web.Markdown)
-	engine.AddFunc("size", web.Size)
-	engine.AddFunc("when", web.When)
-	engine.AddFunc("mark", web.Mark)
 	app := fiber.New(fiber.Config{
-		Views:                 engine,
 		DisableStartupMessage: true,
 		ErrorHandler:          errorHandler,
 		BodyLimit:             256 * 1024 * 1024,
@@ -130,6 +120,7 @@ func pruneFiles(db *sql.DB, files *filestore.Store) error {
 	return nil
 }
 
+// errorHandler answers every failure as JSON; this server speaks API only.
 func errorHandler(c *fiber.Ctx, err error) error {
 	code := fiber.StatusInternalServerError
 	var fiberErr *fiber.Error
@@ -143,13 +134,7 @@ func errorHandler(c *fiber.Ctx, err error) error {
 	if fiberErr != nil {
 		message = fiberErr.Message
 	}
-	if strings.HasPrefix(c.Path(), "/api") || strings.HasPrefix(c.Path(), "/mcp") {
-		return c.Status(code).JSON(fiber.Map{"error": message})
-	}
-	if err := c.Status(code).Render("error", fiber.Map{"Code": code, "Message": message}); err != nil {
-		return c.Status(code).SendString(message)
-	}
-	return nil
+	return c.Status(code).JSON(fiber.Map{"error": message})
 }
 
 func setupLogging(level string) slog.Level {

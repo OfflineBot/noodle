@@ -1,8 +1,10 @@
-// Package routes wires the HTTP groups: frontend, REST API and MCP.
+// Package routes wires the HTTP groups: REST API, MCP, and a built frontend if
+// one is present.
 package routes
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -15,7 +17,6 @@ import (
 	"github.com/OfflineBot/noodle/backend/config"
 	"github.com/OfflineBot/noodle/backend/routes/api"
 	"github.com/OfflineBot/noodle/backend/routes/mcp"
-	"github.com/OfflineBot/noodle/backend/routes/web"
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
 	"github.com/OfflineBot/noodle/backend/service/moodle"
@@ -35,7 +36,6 @@ type Deps struct {
 
 func Register(app *fiber.App, d Deps) {
 	app.Get("/healthz", func(c *fiber.Ctx) error { return c.SendString("ok") })
-	app.Static("/static", filepath.Join(d.Cfg.FrontendDir, "static"))
 
 	rateLimit := limiter.New(limiter.Config{Max: 120, Expiration: time.Minute})
 
@@ -49,7 +49,6 @@ func Register(app *fiber.App, d Deps) {
 		}))
 	}
 
-	app.Use("/login", rateLimit)
 	registerLogin(app, d.Cfg, rateLimit)
 
 	apiGroup := app.Group("/api", rateLimit, tokenAuth(d.Cfg))
@@ -73,15 +72,22 @@ func Register(app *fiber.App, d Deps) {
 		Authorize:       tokenRole(d.Cfg),
 	})))
 
-	webGroup := app.Group("/", sessionAuth(d.Cfg))
-	web.Register(webGroup, &web.Handler{
-		DB:              d.DB,
-		Files:           d.Files,
-		Content:         d.Content,
-		Sync:            d.Sync,
-		Account:         d.Account,
-		Moodle:          d.Moodle,
-		MoodleBaseURL:   d.Cfg.Moodle.BaseURL,
-		DefaultInterval: d.Cfg.SyncInterval,
-	})
+	serveFrontend(app, d.Cfg.FrontendDir)
+}
+
+// serveFrontend hands out a built frontend when one lies in the configured
+// directory, index.html included for the routes it handles itself. Without it
+// the server is the API alone, which is what a frontend running elsewhere needs.
+func serveFrontend(app *fiber.App, dir string) {
+	index := filepath.Join(dir, "index.html")
+	if _, err := os.Stat(index); err != nil {
+		app.Get("/", func(c *fiber.Ctx) error {
+			return c.JSON(fiber.Map{"service": "noodle", "api": "/api", "mcp": "/mcp"})
+		})
+		return
+	}
+
+	app.Static("/", dir)
+	// Anything the frontend routes on its own still has to arrive there.
+	app.Get("/*", func(c *fiber.Ctx) error { return c.SendFile(index) })
 }

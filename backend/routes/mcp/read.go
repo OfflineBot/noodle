@@ -138,9 +138,9 @@ func addReadTools(server *sdk.Server, d Deps) {
 
 	sdk.AddTool(server, &sdk.Tool{
 		Name: "get_file_text",
-		Description: "Read the text of a file: the markdown of a prepared file, or the text " +
-			"extracted from an original. The file itself is never changed. Images have no " +
-			"text; read those with get_file_image.",
+		Description: "Read the text of a prepared file: markdown, an uploaded text, or the " +
+			"text of an original that was extracted earlier. Originals themselves carry no " +
+			"text - use extract_text for those, or get_file_image for a picture.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		FileID int `json:"file_id"`
 	}) (*sdk.CallToolResult, struct {
@@ -164,10 +164,11 @@ func addReadTools(server *sdk.Server, d Deps) {
 		text, err := store.GetExtraction(d.DB, in.FileID)
 		if err != nil {
 			if file.DocType == "image" {
-				return nil, out{}, fmt.Errorf("%q is an image; read it with get_file_image",
-					file.Filename)
+				return nil, out{}, fmt.Errorf("%q is an image; look at it with get_file_image, "+
+					"or run extract_text to read it with OCR", file.Filename)
 			}
-			return nil, out{}, fmt.Errorf("no extracted text for %q: %w", file.Filename, err)
+			return nil, out{}, fmt.Errorf("%q has no text yet; run extract_text on it first",
+				file.Filename)
 		}
 		return nil, out{FileID: file.ID, Filename: file.Filename, Size: file.Size,
 			Big: file.Big, Text: text}, nil
@@ -207,8 +208,10 @@ func addReadTools(server *sdk.Server, d Deps) {
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
-		Name:        "search",
-		Description: "Full text search over the text of every file.",
+		Name: "search",
+		Description: "Full text search over everything that has text: prepared files, uploads " +
+			"and the originals that were run through extract_text. An original nobody has " +
+			"extracted yet is not in here - find those with list_files.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		Query    string `json:"query"`
 		ModuleID int    `json:"module_id,omitempty" jsonschema:"limit the search to one module"`
