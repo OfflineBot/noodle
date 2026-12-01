@@ -15,6 +15,10 @@ agent extracts the text of a file when it needs it, and keeps what it writes
 beside the original it came from. Only running courses are pulled; a course that
 has ended keeps the module it left behind, marked as past.
 
+Several people can share one instance: a username, no password, and one markdown
+document each for what holds only for them. The general document holds for
+everyone.
+
 The frontend is visual feedback, nothing more. It shows what is there and is not
 needed to use any of this.
 
@@ -37,6 +41,8 @@ areas and the files are meant to be used.
 | tool | | |
 |---|---|---|
 | `get_general_info` | read | the one markdown document that counts for every module |
+| `list_users` | read | the people who share this instance |
+| `get_user_info` | read | one person's markdown, for what holds only for them |
 | `list_areas` | read | the five areas a module is split into |
 | `list_modules` | read | every module, running courses first, past ones marked |
 | `get_module` | read | one module with its description and the count per area |
@@ -51,6 +57,8 @@ areas and the files are meant to be used.
 | `get_settings` | read | sync interval, and the size from which a file counts as big |
 | `get_logs` | read | the stored log, newest first |
 | `set_general_info` | write | replace that one document |
+| `set_user_info` | write | one person's markdown; a new name creates the user |
+| `delete_user` | write | remove a person with their document |
 | `update_module_description` | write | the exam format and topics of a module |
 | `write_markdown_file` | write | a summary, exercise or practice exam; same title overwrites |
 | `upload_file` | write | a file into an area, base64, up to 10 MB |
@@ -79,6 +87,8 @@ cookie `POST /api/login` sets from the website password. Errors come back as
 | `POST` | `/logout` | clears the cookie |
 | `GET` | `/session` | `{ok, write}` - whether this caller may write |
 | `GET` `PUT` | `/general` | the markdown that counts for every module |
+| `GET` | `/users` | the people here, with the size of each document |
+| `GET` `PUT` `DELETE` | `/users/:username` | one person's markdown; `PUT` creates them |
 | `GET` | `/areas` | the areas with their kinds |
 | `GET` `POST` | `/modules` | list, or create one by hand |
 | `GET` `DELETE` | `/modules/:id` | one module, or drop it with its files |

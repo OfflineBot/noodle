@@ -97,6 +97,12 @@ yours to read, it is only out of their way.
 One markdown document counts for every module, get_general_info and
 set_general_info: exam phase, dates, priorities. Read it first.
 
+Several people can share this instance. list_users names them, and
+get_user_info holds what counts for one of them and not for the others - their
+semester, where they struggle, how they want to be helped. Ask who you are
+working with when it matters, and keep that document with set_user_info. There
+are no passwords here: a name is a name.
+
 Work like this: get_general_info, list_modules, then get_module for the exam format and topics the
 user wrote down, and read the own area first - prof_hints says what the exam will
 cover. Use search or list_files plus get_file_text to read the material, and

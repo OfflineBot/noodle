@@ -33,6 +33,29 @@ func addWriteTools(server *sdk.Server, d Deps) {
 	})
 
 	writeTool(server, &sdk.Tool{
+		Name: "set_user_info",
+		Description: "Write one person's markdown document, which replaces it and creates " +
+			"that user if the name is new. Read it first and send it back whole. Any name is " +
+			"allowed, matched without case; it belongs to the person, so keep what they wrote.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		Username string `json:"username"`
+		Markdown string `json:"markdown"`
+	}) (*sdk.CallToolResult, store.User, error) {
+		user, err := store.SetUser(d.DB, in.Username, in.Markdown)
+		return nil, user, err
+	})
+
+	writeTool(server, &sdk.Tool{
+		Name:        "delete_user",
+		Description: "Remove a person with their document.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		Username string `json:"username"`
+	}) (*sdk.CallToolResult, okOutput, error) {
+		err := store.DeleteUser(d.DB, in.Username)
+		return nil, okOutput{OK: err == nil}, err
+	})
+
+	writeTool(server, &sdk.Tool{
 		Name:        "update_module_description",
 		Description: "Replace the markdown description of a module (exam format, topics, notes).",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {

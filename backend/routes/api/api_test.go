@@ -233,3 +233,33 @@ func TestArchiveMovesAModuleAndBack(t *testing.T) {
 		t.Fatalf("unknown module: %d", code)
 	}
 }
+
+// Users: reading is open, writing needs the token, and writing creates them.
+func TestUserDocumentsOverREST(t *testing.T) {
+	app := testApp(t)
+
+	if code, _ := call(t, app, http.MethodPut, "/api/users/Leon", "read",
+		`{"markdown":"x"}`); code != http.StatusForbidden {
+		t.Fatalf("a reader must not write a user: %d", code)
+	}
+	code, body := call(t, app, http.MethodPut, "/api/users/Leon", "write",
+		`{"markdown":"# Semester 3"}`)
+	if code != http.StatusOK {
+		t.Fatalf("write: %d %s", code, body)
+	}
+
+	if code, body = call(t, app, http.MethodGet, "/api/users/leon", "read", ""); code != http.StatusOK ||
+		!strings.Contains(string(body), "Semester 3") {
+		t.Fatalf("read without case: %d %s", code, body)
+	}
+	if code, body = call(t, app, http.MethodGet, "/api/users", "read", ""); code != http.StatusOK ||
+		!strings.Contains(string(body), `"username":"Leon"`) {
+		t.Fatalf("list: %d %s", code, body)
+	}
+	if code, _ = call(t, app, http.MethodGet, "/api/users/nobody", "read", ""); code != http.StatusNotFound {
+		t.Fatalf("unknown user: %d", code)
+	}
+	if code, _ = call(t, app, http.MethodDelete, "/api/users/LEON", "write", ""); code != http.StatusNoContent {
+		t.Fatalf("delete: %d", code)
+	}
+}

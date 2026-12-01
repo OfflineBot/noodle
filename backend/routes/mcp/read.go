@@ -61,6 +61,31 @@ func addReadTools(server *sdk.Server, d Deps) {
 	})
 
 	readTool(server, &sdk.Tool{
+		Name: "list_users",
+		Description: "The people who share this instance, with the size of each one's " +
+			"document. Names are matched without case.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
+		Users []store.User `json:"users"`
+	}, error) {
+		users, err := store.ListUsers(d.DB)
+		return nil, struct {
+			Users []store.User `json:"users"`
+		}{Users: users}, err
+	})
+
+	readTool(server, &sdk.Tool{
+		Name: "get_user_info",
+		Description: "One person's markdown document: what holds for them and not for " +
+			"everyone - their semester, their weak spots, how they want to be helped. The " +
+			"general information holds for all of them.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		Username string `json:"username"`
+	}) (*sdk.CallToolResult, store.User, error) {
+		user, err := store.GetUser(d.DB, in.Username)
+		return nil, user, err
+	})
+
+	readTool(server, &sdk.Tool{
 		Name: "list_modules",
 		Description: "List all modules with their file and content counts. Modules of a " +
 			"course Moodle has ended come with active=false and are listed last.",

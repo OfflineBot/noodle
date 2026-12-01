@@ -364,3 +364,45 @@ func TestDownloadFileReturnsTheOriginalBytes(t *testing.T) {
 		t.Fatalf("uri = %v", resource["uri"])
 	}
 }
+
+// Users are set up and read over MCP as well: a name, a document, no password.
+func TestUserDocumentsOverMCP(t *testing.T) {
+	handler := testHandler(t)
+
+	write := `{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"set_user_info",
+		"arguments":{"username":"Leon","markdown":"# Semester 3\nTransaktionen üben"}}}`
+	if response := post2(t, handler, "read", write); response["error"] == nil {
+		t.Fatalf("a read token must not write a user: %v", response)
+	}
+	_, response := post(t, handler, "write", write)
+	if response["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("set_user_info failed: %v", response["result"])
+	}
+
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":31,"method":"tools/call","params":
+		{"name":"get_user_info","arguments":{"username":"LEON"}}}`)
+	user := response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if user["username"] != "Leon" || !strings.Contains(user["markdown"].(string), "Transaktionen") {
+		t.Fatalf("get_user_info = %v", user)
+	}
+
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":32,"method":"tools/call","params":
+		{"name":"list_users","arguments":{}}}`)
+	users := response["result"].(map[string]any)["structuredContent"].(map[string]any)["users"].([]any)
+	if len(users) != 1 {
+		t.Fatalf("list_users = %v", users)
+	}
+
+	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":33,"method":"tools/call","params":
+		{"name":"delete_user","arguments":{"username":"leon"}}}`)
+	if response["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("delete_user failed: %v", response["result"])
+	}
+}
+
+// post2 is post without the status, for the calls that are expected to fail.
+func post2(t *testing.T, handler http.Handler, token, body string) map[string]any {
+	t.Helper()
+	_, response := post(t, handler, token, body)
+	return response
+}
