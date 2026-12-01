@@ -15,7 +15,7 @@ uuid=${NOODLE_APP_UUID:?set NOODLE_APP_UUID to the Coolify application uuid}
 filter="--filter label=coolify.applicationUuid=$uuid"
 
 case ${1:-deploy} in
-status)
+status | --status)
     ssh "$host" "docker ps $filter --format '{{.Names}}\t{{.Image}}\t{{.Status}}'"
     ;;
 --restart | restart)
@@ -24,10 +24,8 @@ status)
 deploy | --deploy)
     # queue_application_deployment is what Coolify's own deploy endpoint calls,
     # so this needs no API token and shows up in the deployment list.
-    php="\$app = App\\Models\\Application::where('uuid','$uuid')->firstOrFail();
-         \$id = new_public_id();
-         queue_application_deployment(application: \$app, deployment_uuid: \$id);
-         echo \$id;"
+    php="\$app = App\\Models\\Application::where('uuid','$uuid')->firstOrFail(); \$id = new_public_id(); queue_application_deployment(application: \$app, deployment_uuid: \$id); echo \$id;"
+    # One line: a newline inside the remote command would cut the snippet off.
     ssh "$host" "docker exec coolify php artisan tinker --execute=\"$php\""
     echo
     ;;
