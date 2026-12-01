@@ -8,7 +8,10 @@
   --surface2: #585b70;
   --overlay0: #6c7086;
   --text: #cdd6f4;
+  --subtext1: #bac2de;
   --subtext0: #a6adc8;
+  --overlay2: #9399b2;
+  --overlay1: #7f849c;
   --mauve: #cba6f7;
   --red: #f38ba8;
   --maroon: #eba0ac;
@@ -35,7 +38,10 @@ body {
   font: 15px/1.55 ui-sans-serif, system-ui, sans-serif;
   display: grid;
   grid-template-columns: 17.5rem 1fr;
-  min-height: 100vh;
+  /* The window itself never scrolls: the sidebar list and the content each
+     scroll on their own, so nothing drags the other along. */
+  height: 100vh;
+  overflow: hidden;
 }
 
 a {
@@ -62,12 +68,13 @@ h2 {
   margin: 0 0 .5rem;
 }
 
+/* Secondary text is still text: subtext1 reads on base, overlay0 does not. */
 .muted {
-  color: var(--subtext0);
+  color: var(--subtext1);
 }
 
 .small {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .err {
@@ -100,7 +107,7 @@ h2 {
 }
 
 .empty {
-  color: var(--subtext0);
+  color: var(--subtext1);
   padding: 1.5rem .2rem;
 }
 
@@ -145,7 +152,7 @@ aside {
 
 #side .group {
   align-items: baseline;
-  color: var(--overlay0);
+  color: var(--subtext0);
   display: flex;
   font-size: 11px;
   font-weight: 700;
@@ -185,8 +192,8 @@ aside {
 }
 
 #side .item span {
-  color: var(--overlay0);
-  font-size: 11px;
+  color: var(--subtext0);
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -215,21 +222,25 @@ aside {
 /* ---------- main ---------- */
 
 main {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: 0 1.4rem 3rem;
+  overflow-y: auto;
+  padding: 0 1.4rem 2rem;
+  scrollbar-width: thin;
 }
 
 .head {
-  align-items: baseline;
-  background: color-mix(in srgb, var(--base) 88%, transparent);
-  backdrop-filter: blur(8px);
+  align-items: center;
+  background: var(--base);
   border-bottom: 1px solid var(--surface0);
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: .75rem;
   justify-content: space-between;
-  margin-bottom: 1.1rem;
-  padding: 1rem 0 .7rem;
+  margin-bottom: .9rem;
+  padding: .8rem 0 .6rem;
   position: sticky;
   top: 0;
   z-index: 5;
@@ -252,7 +263,7 @@ button,
 
 input::placeholder,
 textarea::placeholder {
-  color: var(--overlay0);
+  color: var(--overlay2);
 }
 
 input:focus,
@@ -319,7 +330,7 @@ button.link:hover {
 
 .tabs a {
   border-bottom: 2px solid transparent;
-  color: var(--subtext0);
+  color: var(--subtext1);
   padding: .4rem .7rem;
 }
 
@@ -346,7 +357,7 @@ button.link:hover {
   background: var(--surface0);
   border: 1px solid var(--surface1);
   border-radius: 999px;
-  color: var(--subtext0);
+  color: var(--subtext1);
   cursor: pointer;
   font-size: 13px;
   padding: .25rem .75rem;
@@ -379,7 +390,7 @@ button.link:hover {
   padding: .1rem .3rem;
   text-align: center;
   text-transform: lowercase;
-  --tint: var(--overlay0);
+  --tint: var(--subtext1);
 }
 
 .t-pdf {
@@ -470,8 +481,8 @@ ul.hits .snippet {
 
 ul.files .dl,
 ul.hits .dl {
-  color: var(--subtext0);
-  font-size: 12.5px;
+  color: var(--subtext1);
+  font-size: 13px;
 }
 
 ul.people li {
@@ -484,7 +495,7 @@ ul.people li {
 .badge {
   background: var(--surface0);
   border-radius: 5px;
-  color: var(--subtext0);
+  color: var(--subtext1);
   font-size: 10.5px;
   font-weight: 600;
   padding: .1rem .35rem;
@@ -539,7 +550,7 @@ ul.people li {
 }
 
 .dot {
-  background: var(--overlay0);
+  background: var(--overlay2);
   border-radius: 50%;
   display: inline-block;
   height: .55rem;
@@ -580,7 +591,7 @@ ul.people li {
 
 .copy code,
 .copy pre {
-  color: var(--subtext0);
+  color: var(--subtext1);
   flex: 1;
   font-size: 12px;
   margin: 0;
@@ -697,26 +708,63 @@ dialog#viewer::backdrop {
 
 .editor {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: .5rem;
-  height: 100%;
+  min-height: 0;
 }
 
+/* Save and Cancel stay where the eye is, however long the text gets. */
 .editor-bar {
+  align-items: center;
+  background: var(--base);
   display: flex;
+  flex: none;
   gap: .5rem;
+  padding-bottom: .1rem;
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 .editor-bar input {
   flex: 1;
+  min-width: 8rem;
 }
 
 .editor textarea {
   flex: 1;
   font-family: ui-monospace, monospace;
   line-height: 1.55;
-  min-height: 20rem;
+  min-height: 12rem;
   resize: none;
+}
+
+#viewer-body .editor-bar {
+  background: var(--base);
+}
+
+/* ---------- asking first ---------- */
+
+dialog#ask {
+  background: var(--mantle);
+  border: 1px solid var(--surface0);
+  border-radius: var(--radius);
+  color: var(--text);
+  max-width: 26rem;
+  padding: 1rem 1.1rem;
+}
+
+dialog#ask::backdrop {
+  background: rgba(17, 17, 27, .6);
+}
+
+dialog#ask h2 {
+  margin-bottom: .3rem;
+}
+
+dialog#ask .row {
+  margin-top: .9rem;
 }
 
 /* ---------- login ---------- */
@@ -737,6 +785,8 @@ dialog#viewer::backdrop {
 @media (max-width: 55rem) {
   body {
     grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
   }
 
   aside {
@@ -746,5 +796,9 @@ dialog#viewer::backdrop {
 
   #side {
     max-height: 40vh;
+  }
+
+  main {
+    overflow: visible;
   }
 }

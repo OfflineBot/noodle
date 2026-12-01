@@ -10,23 +10,32 @@
 <body>
   <aside>
     <a class="brand" href="#/">noodle</a>
-    <form id="find"><input name="q" type="search" placeholder="Suchen" autocomplete="off"></form>
+    <form id="find"><input name="q" type="search" placeholder="Search" autocomplete="off"></form>
     <nav id="side"></nav>
     <div class="side-foot">
-      <a href="#/settings" id="to-settings">Einstellungen</a>
+      <a href="#/settings" id="to-settings">Settings</a>
       <span class="muted small" id="side-sync"></span>
     </div>
   </aside>
 
   <main id="app"></main>
 
+  <dialog id="ask">
+    <h2 id="ask-title"></h2>
+    <p class="muted small" id="ask-detail"></p>
+    <div class="row">
+      <button id="ask-yes"></button>
+      <button class="ghost" id="ask-no">Cancel</button>
+    </div>
+  </dialog>
+
   <dialog id="viewer">
     <div class="viewer-bar">
       <strong id="viewer-title"></strong>
       <span class="spacer"></span>
-      <button id="viewer-edit" class="link" hidden>Bearbeiten</button>
+      <button id="viewer-edit" class="link" hidden>Edit</button>
       <a id="viewer-download" download>Download</a>
-      <button id="viewer-close" class="link" title="Esc">Schließen</button>
+      <button id="viewer-close" class="link" title="Esc">Close</button>
     </div>
     <div id="viewer-body"></div>
   </dialog>

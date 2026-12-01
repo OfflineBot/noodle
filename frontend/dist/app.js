@@ -13,7 +13,11 @@ const size = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.r
 
 // The backend sends UTC as "YYYY-MM-DD HH:MM:SS" without a zone.
 const when = (s) =>
-  s ? new Date(/[Z+]/.test(s) ? s : s.replace(' ', 'T') + 'Z').toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–'
+  s ? new Date(/[Z+]/.test(s) ? s : s.replace(' ', 'T') + 'Z').toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '–'
+
+// Course names come prefixed with their programme code; the sidebar has no room
+// for it and every course carries the same one.
+const short = (name) => String(name).replace(/^[A-Z]{2,}\d*\s*[-–]\s*/, '')
 
 async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch('/api' + path, {
@@ -31,7 +35,33 @@ async function api(path, { method = 'GET', body } = {}) {
   return (await res.json()) ?? []
 }
 
-const raw = (id) => fetch(`/api/files/${id}/raw`).then((r) => r.text())
+const rawText = (id) => fetch(`/api/files/${id}/raw`).then((r) => r.text())
+
+// Asking first, with one line on what it means.
+const asker = document.getElementById('ask')
+function ask(title, detail, confirm) {
+  document.getElementById('ask-title').textContent = title
+  document.getElementById('ask-detail').textContent = detail
+  const yes = document.getElementById('ask-yes')
+  yes.textContent = confirm
+  asker.showModal()
+  return new Promise((resolve) => {
+    const done = (answer) => {
+      asker.close()
+      resolve(answer)
+    }
+    yes.onclick = () => done(true)
+    document.getElementById('ask-no').onclick = () => done(false)
+    asker.onclose = () => resolve(false)
+  })
+}
+
+async function copy(button, value) {
+  await navigator.clipboard.writeText(value)
+  const was = button.textContent
+  button.textContent = 'Copied'
+  setTimeout(() => (button.textContent = was), 1200)
+}
 
 // ---------- file types ----------
 
@@ -52,10 +82,10 @@ const KINDS = [
 const BY_DOCTYPE = { pdf: 'pdf', image: 'img', markdown: 'md', text: 'txt', html: 'html', video: 'video', archive: 'zip', docx: 'doc', pptx: 'slides' }
 
 function typeTag(file) {
-  const ext = (file.filename.split('.').pop() || '').toLowerCase()
+  const ext = (String(file.filename).split('.').pop() || '').toLowerCase()
   const known = ext.length <= 5 && /^[a-z0-9]+$/.test(ext) ? ext : ''
   const kind = KINDS.find(([, list]) => list.includes(known))?.[0] || BY_DOCTYPE[file.doc_type] || ''
-  const label = known || file.doc_type || 'datei'
+  const label = known || file.doc_type || 'file'
   return `<span class="type ${kind ? 't-' + kind : ''}">${esc(label.slice(0, 5))}</span>`
 }
 
@@ -68,9 +98,9 @@ async function route() {
     canWrite = (await api('/session')).write
     document.querySelector('#find input').value = page === 's' ? decodeURIComponent(id || '') : ''
     await sidebar(page, id)
+    app.scrollTop = 0
     if (page === 'k') await course(id, tab || 'original', sub)
     else if (page === 's') await search(decodeURIComponent(id || ''))
-    else if (page === 'p') await person(decodeURIComponent(id || ''))
     else if (page === 'settings') await settings()
     else await home()
   } catch (e) {
@@ -88,48 +118,27 @@ document.getElementById('find').onsubmit = (e) => {
 // ---------- sidebar ----------
 
 async function sidebar(page, id) {
-  const [modules, users] = await Promise.all([api('/modules'), api('/users')])
+  const modules = await api('/modules')
   // Courses Moodle has ended are not shown; the ones put aside fold away.
   const running = modules.filter((m) => m.active)
   const shelf = running.filter((m) => m.archived)
   const open = running.filter((m) => !m.archived)
-  const active = (key) => (key === `${page}/${id}` ? 'on' : '')
 
   const item = (m) => `
-    <a class="item ${active(`k/${m.id}`)}" href="#/k/${m.id}">
-      <span class="name">${esc(m.name)}</span>
+    <a class="item ${page === 'k' && String(m.id) === id ? 'on' : ''}" href="#/k/${m.id}" title="${esc(m.name)}">
+      <span class="name">${esc(short(m.name))}</span>
       <span>${m.file_count}</span>
     </a>`
 
   side.innerHTML = `
-    <a class="item ${page === undefined || page === '' ? 'on' : ''}" href="#/">
-      <span class="name">Allgemein</span>
-    </a>
-
-    <div class="group">Kurse <span>${open.length}</span></div>
+    <a class="item ${page ? '' : 'on'}" href="#/"><span class="name">General</span></a>
+    <div class="group">Courses <span>${open.length}</span></div>
     ${open.map(item).join('')}
     ${shelf.length ? `
       <details>
-        <summary class="group">Beiseite <span>${shelf.length}</span></summary>
+        <summary class="group">Archived <span>${shelf.length}</span></summary>
         ${shelf.map(item).join('')}
-      </details>` : ''}
-
-    <div class="group">Personen <span>${users.length}</span></div>
-    ${users.map((u) => `
-      <a class="item ${active(`p/${u.username}`)}" href="#/p/${encodeURIComponent(u.username)}">
-        <span class="name">${esc(u.username)}</span>
-      </a>`).join('')}
-    ${canWrite ? `
-      <form id="new-person"><input name="username" placeholder="Person anlegen" required></form>` : ''}`
-
-  const form = document.getElementById('new-person')
-  if (form) {
-    form.onsubmit = (e) => {
-      e.preventDefault()
-      const name = e.target.username.value.trim()
-      if (name) location.hash = `#/p/${encodeURIComponent(name)}`
-    }
-  }
+      </details>` : ''}`
   showSideSync()
 }
 
@@ -137,33 +146,50 @@ async function showSideSync() {
   const el = document.getElementById('side-sync')
   const s = await api('/sync').catch(() => null)
   if (!el || !s) return
-  el.textContent = s.running ? `Sync läuft…` : `Sync ${when(s.last_run?.finished_at || s.last_run?.started_at)}`
+  el.textContent = s.running ? 'syncing…' : `synced ${when(s.last_run?.finished_at || s.last_run?.started_at)}`
 }
 
 // ---------- home ----------
 
-// The document that counts for every course; agents read it first, so it is
-// what the body shows when no course is picked.
+// What counts for every course, and the first thing an agent reads.
 async function home() {
   const general = await api('/general')
   app.innerHTML = `
     <div class="head">
-      <h1>Allgemein</h1>
-      ${canWrite ? '<button class="ghost" id="edit">Bearbeiten</button>' : ''}
+      <h1>General</h1>
+      ${canWrite ? '<button class="ghost" id="edit">Edit</button>' : ''}
     </div>
-    <div class="md" id="view">${md(general.markdown) || '<span class="muted">Noch leer.</span>'}</div>
+    ${general.markdown ? `<div class="md" id="view">${md(general.markdown)}</div>` : ''}
     <form class="editor" id="form" hidden>
-      <textarea name="markdown" rows="20">${esc(general.markdown)}</textarea>
-      <div class="row"><button>Speichern</button></div>
+      <div class="editor-bar">
+        <button>Save</button>
+        <button class="ghost" type="button" id="cancel">Cancel</button>
+        <span class="muted small">Exam phase, dates, priorities - what holds for every course.</span>
+      </div>
+      <textarea name="markdown">${esc(general.markdown)}</textarea>
     </form>`
 
   const edit = document.getElementById('edit')
   if (!edit) return
   const form = document.getElementById('form')
-  edit.onclick = () => {
-    form.hidden = !form.hidden
-    document.getElementById('view').hidden = !form.hidden
-    if (!form.hidden) form.elements.markdown.focus()
+  const view = document.getElementById('view')
+  const show = (editing) => {
+    form.hidden = !editing
+    if (view) view.hidden = editing
+    edit.textContent = editing ? 'Reading' : 'Edit'
+    if (editing) form.elements.markdown.focus()
+  }
+  if (!general.markdown) show(true)
+  edit.onclick = () => show(form.hidden)
+  document.getElementById('cancel').onclick = () => {
+    form.elements.markdown.value = general.markdown
+    show(false)
+  }
+  form.elements.markdown.onkeydown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      e.preventDefault()
+      form.requestSubmit()
+    }
   }
   form.onsubmit = async (e) => {
     e.preventDefault()
@@ -172,63 +198,12 @@ async function home() {
   }
 }
 
-// ---------- person ----------
-
-// One markdown document per person: what holds for them and not for everyone.
-async function person(username) {
-  if (!username) return (location.hash = '#/')
-  const user = await api(`/users/${encodeURIComponent(username)}`).catch(() => ({ username, markdown: '', updated_at: '' }))
-  app.innerHTML = `
-    <div class="head">
-      <h1>${esc(user.username || username)}</h1>
-      <div class="row">
-        <span class="muted small">${user.updated_at ? when(user.updated_at) : 'neu'}</span>
-        ${canWrite ? '<button class="ghost" id="edit">Bearbeiten</button>' : ''}
-        ${canWrite && user.updated_at ? '<button class="ghost" id="del">Löschen</button>' : ''}
-      </div>
-    </div>
-    <div class="md" id="view">${md(user.markdown) || '<span class="muted">Noch leer.</span>'}</div>
-    <form class="editor" id="form" ${user.markdown ? 'hidden' : ''}>
-      <textarea name="markdown" rows="20" placeholder="Was für diese Person gilt…">${esc(user.markdown)}</textarea>
-      <div class="row"><button>Speichern</button><p class="err"></p></div>
-    </form>`
-
-  const form = document.getElementById('form')
-  if (!canWrite) return (form.hidden = true)
-  const edit = document.getElementById('edit')
-  edit.onclick = () => {
-    form.hidden = !form.hidden
-    document.getElementById('view').hidden = !form.hidden
-    if (!form.hidden) form.elements.markdown.focus()
-  }
-  form.onsubmit = async (e) => {
-    e.preventDefault()
-    try {
-      await api(`/users/${encodeURIComponent(username)}`, {
-        method: 'PUT',
-        body: { markdown: form.elements.markdown.value },
-      })
-      route()
-    } catch (err) {
-      form.querySelector('.err').textContent = err.message
-    }
-  }
-  const del = document.getElementById('del')
-  if (del) {
-    del.onclick = async () => {
-      await api(`/users/${encodeURIComponent(username)}`, { method: 'DELETE' })
-      location.hash = '#/'
-      route()
-    }
-  }
-}
-
 // ---------- search ----------
 
 // Over everything that has text: what was written here, and the originals
 // someone has pulled the text out of.
 async function search(query) {
-  if (!query) return void (app.innerHTML = `<p class="empty">Wonach?</p>`)
+  if (!query) return void (app.innerHTML = `<p class="empty">What are you looking for?</p>`)
   const [hits, modules] = await Promise.all([
     api(`/search?q=${encodeURIComponent(query)}&limit=60`),
     api('/modules'),
@@ -236,11 +211,11 @@ async function search(query) {
   const name = Object.fromEntries(modules.map((m) => [m.id, m.name]))
   app.innerHTML = `
     <div class="head">
-      <h1>${hits.length} Treffer</h1>
+      <h1>${hits.length} hits</h1>
       <span class="muted small">${esc(query)}</span>
     </div>
-    ${hits.length ? '' : `<p class="empty">Nichts gefunden.
-      <span class="muted small">Originale tragen erst Text, wenn ihn jemand geholt hat.</span></p>`}`
+    ${hits.length ? '' : `<p class="empty">Nothing found.
+      <span class="muted small">An original carries no text until someone pulls it out.</span></p>`}`
 
   const groups = new Map()
   for (const h of hits) {
@@ -251,13 +226,14 @@ async function search(query) {
     const card = document.createElement('div')
     card.className = 'card'
     card.innerHTML = `
-      <h2><a href="#/k/${id}">${esc(name[id] || 'Kurs ' + id)}</a> <span class="muted small">${list.length}</span></h2>
+      <h2><a href="#/k/${id}">${esc(short(name[id] || 'Course ' + id))}</a>
+        <span class="muted small">${list.length}</span></h2>
       <ul class="hits">${list.map((h) => `
         <li data-file="${h.file_id}">
-          ${typeTag({ filename: h.filename, doc_type: h.area })}
+          ${typeTag({ filename: h.filename })}
           <span class="title">${esc(h.filename)}</span>
           <span class="badge">${esc(h.area)}</span>
-          ${h.big ? '<span class="badge big">groß</span>' : ''}
+          ${h.big ? '<span class="badge big">big</span>' : ''}
           <span class="snippet muted small">${esc(h.snippet)}</span>
         </li>`).join('')}</ul>`
     app.append(card)
@@ -270,38 +246,42 @@ async function search(query) {
 // ---------- course ----------
 
 const PROCESSED = [
-  ['exercises', 'Übungsaufgaben'],
-  ['ai', 'Zusammenfassungen'],
-  ['exams', 'Übungsklausuren'],
+  ['exercises', 'Exercises'],
+  ['ai', 'Summaries'],
+  ['exams', 'Practice exams'],
 ]
 const INFO_KINDS = [
-  ['prof_hints', 'Prof'],
-  ['email', 'Mails'],
-  ['note', 'Notizen'],
+  ['prof_hints', 'Professor'],
+  ['email', 'Mail'],
+  ['note', 'Notes'],
 ]
 
 async function course(id, tab, sub) {
   const m = await api(`/modules/${id}`)
   const base = `#/k/${id}`
-  const tabs = [['original', 'Original'], ['verarbeitet', 'Verarbeitet'], ['info', 'Info']]
+  const tabs = [['original', 'Original'], ['processed', 'Processed'], ['info', 'Info']]
   app.innerHTML = `
     <div class="head">
       <div>
-        <h1>${esc(m.name)}</h1>
+        <h1>${esc(short(m.name))}</h1>
         <span class="muted small">${esc([m.shortname, m.semester].filter(Boolean).join(' · '))}</span>
       </div>
       <div class="row">
-        ${canWrite ? `<a class="btn ghost" href="/api/modules/${id}/zip" download>Alles als ZIP</a>` : ''}
-        ${canWrite ? `<button class="ghost" id="aside">${m.archived ? 'Zurückholen' : 'Beiseite legen'}</button>` : ''}
+        <nav class="tabs">${tabs.map(([k, t]) =>
+          `<a href="${base}/${k}" class="${k === tab ? 'on' : ''}">${t}</a>`).join('')}</nav>
+        ${canWrite ? `<a class="btn ghost" href="/api/modules/${id}/zip" download>ZIP</a>` : ''}
+        ${canWrite ? `<button class="ghost" id="archive">${m.archived ? 'Unarchive' : 'Archive'}</button>` : ''}
       </div>
     </div>
-    <nav class="tabs">${tabs.map(([k, t]) =>
-      `<a href="${base}/${k}" class="${k === tab ? 'on' : ''}">${t}</a>`).join('')}</nav>
     <section id="content"></section>`
 
-  const put = document.getElementById('aside')
-  if (put) {
-    put.onclick = async () => {
+  const archive = document.getElementById('archive')
+  if (archive) {
+    archive.onclick = async () => {
+      if (!m.archived && !(await ask(
+        `Archive ${short(m.name)}?`,
+        'It keeps every file and keeps syncing, it only moves out of the course list into Archived.',
+        'Archive'))) return
       await api(`/modules/${id}/archived`, { method: 'PUT', body: { archived: !m.archived } })
       route()
     }
@@ -310,7 +290,7 @@ async function course(id, tab, sub) {
   const content = document.getElementById('content')
   if (tab === 'original') {
     const extras = sub === 'extras'
-    content.innerHTML = pills(`${base}/original`, [['', 'Dateien'], ['extras', 'Extras']], extras ? 'extras' : '')
+    content.innerHTML = pills(`${base}/original`, [['', 'Files'], ['extras', 'Extras']], extras ? 'extras' : '')
     if (extras && canWrite) uploader(content, id, 'own', 'old_exam')
     const files = extras
       ? (await api(`/modules/${id}/files?area=own`)).filter((f) => f.kind === 'old_exam')
@@ -318,9 +298,9 @@ async function course(id, tab, sub) {
     fileList(content, files)
   }
 
-  if (tab === 'verarbeitet') {
+  if (tab === 'processed') {
     const area = PROCESSED.some(([k]) => k === sub) ? sub : 'exercises'
-    content.innerHTML = pills(`${base}/verarbeitet`, PROCESSED, area)
+    content.innerHTML = pills(`${base}/processed`, PROCESSED, area)
     if (canWrite) uploader(content, id, area)
     fileList(content, await api(`/modules/${id}/files?area=${area}`))
   }
@@ -330,7 +310,7 @@ async function course(id, tab, sub) {
     const label = Object.fromEntries(INFO_KINDS)
     content.innerHTML = `
       ${m.description_md ? `<div class="card md">${md(m.description_md)}</div>` : ''}
-      ${canWrite ? '<button id="new">Neue Info</button>' : ''}`
+      ${canWrite ? '<button id="new">New note</button>' : ''}`
     const add = document.getElementById('new')
     if (add) add.onclick = () => edit(null, id)
     fileList(content, own.filter((f) => label[f.kind]), (f) => label[f.kind])
@@ -340,7 +320,7 @@ async function course(id, tab, sub) {
 // The upload sits at the end of the pill row and goes into the shown area.
 function uploader(el, moduleId, area, kind = '') {
   el.querySelector('.pills').insertAdjacentHTML('beforeend',
-    `<label class="upload">Datei hinzufügen<input type="file" multiple hidden></label>`)
+    `<label class="upload">Add file<input type="file" multiple hidden></label>`)
   const input = el.querySelector('.upload input')
   input.onchange = async () => {
     for (const file of input.files) {
@@ -361,7 +341,7 @@ const pills = (base, items, active) =>
 
 function fileList(el, files, meta = (f) => size(f.size)) {
   if (!files.length) {
-    el.insertAdjacentHTML('beforeend', `<p class="empty">Nichts hier.</p>`)
+    el.insertAdjacentHTML('beforeend', `<p class="empty">Nothing here.</p>`)
     return
   }
   const ul = document.createElement('ul')
@@ -371,7 +351,7 @@ function fileList(el, files, meta = (f) => size(f.size)) {
     li.innerHTML = `
       ${typeTag(f)}
       <span class="title">${esc(f.title || f.filename)}</span>
-      ${f.big ? '<span class="badge big">groß</span>' : ''}
+      ${f.big ? '<span class="badge big">big</span>' : ''}
       <span class="muted small">${esc(meta(f))}</span>
       <a class="dl" href="/api/files/${f.id}/raw" download="${esc(f.filename)}">Download</a>`
     li.onclick = (e) => e.target.closest('.dl') || openFile(f)
@@ -398,7 +378,7 @@ async function openFile(f) {
   // Everything written as markdown outside the Moodle originals can be edited.
   editBtn.hidden = !(canWrite && f.doc_type === 'markdown' && f.area !== 'original')
   editBtn.onclick = () => edit(f, f.module_id)
-  vbody.innerHTML = '<p class="empty">Lädt…</p>'
+  vbody.innerHTML = '<p class="empty">Loading…</p>'
   if (!viewer.open) viewer.showModal()
 
   if (f.doc_type === 'pdf') {
@@ -406,9 +386,9 @@ async function openFile(f) {
   } else if (f.doc_type === 'image') {
     vbody.innerHTML = `<img src="${url}" alt="">`
   } else if (f.doc_type === 'markdown') {
-    vbody.innerHTML = `<div class="md">${md(await raw(f.id))}</div>`
+    vbody.innerHTML = `<div class="md">${md(await rawText(f.id))}</div>`
   } else if (f.doc_type === 'text') {
-    vbody.innerHTML = `<pre>${esc(await raw(f.id))}</pre>`
+    vbody.innerHTML = `<pre>${esc(await rawText(f.id))}</pre>`
   } else if (f.has_text) {
     vbody.innerHTML = `<pre>${esc((await api(`/files/${f.id}/text`)).text)}</pre>`
   } else {
@@ -417,18 +397,18 @@ async function openFile(f) {
 }
 
 // An original carries no text until someone asks for it; the text then lands in
-// Zusammenfassungen, derived from this file.
+// Summaries, derived from this file.
 function noPreview(f, url) {
   vbody.innerHTML = `
-    <p class="empty">Keine Vorschau.
-      <a href="${url}" download="${esc(f.filename)}">Herunterladen</a>
-      ${canWrite ? '<br><br><button id="extract">Text holen</button>' : ''}
+    <p class="empty">No preview.
+      <a href="${url}" download="${esc(f.filename)}">Download</a>
+      ${canWrite ? '<br><br><button id="extract">Pull the text out</button>' : ''}
     </p>`
   const button = document.getElementById('extract')
   if (!button) return
   button.onclick = async () => {
     button.disabled = true
-    button.textContent = 'Holt…'
+    button.textContent = 'Working…'
     try {
       vbody.innerHTML = `<pre>${esc((await api(`/files/${f.id}/extract`, { method: 'POST' })).text)}</pre>`
     } catch (err) {
@@ -437,22 +417,24 @@ function noPreview(f, url) {
   }
 }
 
-// Minimal markdown editor; f = null creates a new info entry.
+// Minimal markdown editor; f = null creates a new note.
 async function edit(f, moduleId) {
   const body = f ? (await api(`/files/${f.id}/body`)).body_md : ''
-  document.getElementById('viewer-title').textContent = f ? 'Bearbeiten' : 'Neue Info'
+  document.getElementById('viewer-title').textContent = f ? 'Edit' : 'New note'
   dl.hidden = editBtn.hidden = true
   vbody.innerHTML = `
     <form class="editor">
       <div class="editor-bar">
-        <input name="title" placeholder="Titel" required>
+        <button>Save</button>
+        <button class="ghost" type="button" data-cancel>Cancel</button>
+        <input name="title" placeholder="Title" required>
         ${f ? '' : `<select name="kind">${INFO_KINDS.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>`}
-        <button>Speichern</button>
       </div>
       <p class="err"></p>
       <textarea name="body_md" placeholder="Markdown…"></textarea>
     </form>`
   const form = vbody.querySelector('form')
+  form.querySelector('[data-cancel]').onclick = () => viewer.close()
   const el = form.elements
   el.title.value = f ? f.title || f.filename.replace(/\.md$/, '') : ''
   el.body_md.value = body
@@ -485,8 +467,8 @@ function login() {
   app.innerHTML = `
     <div class="login">
       <form>
-        <input type="password" name="password" placeholder="Passwort" autofocus required>
-        <button>Anmelden</button>
+        <input type="password" name="password" placeholder="Password" autofocus required>
+        <button>Sign in</button>
         <p class="err"></p>
       </form>
     </div>`
@@ -497,7 +479,7 @@ function login() {
       await api('/login', { method: 'POST', body: { password: form.password.value } })
       route()
     } catch (err) {
-      form.querySelector('.err').textContent = 'Falsches Passwort'
+      form.querySelector('.err').textContent = 'Wrong password'
     }
   }
 }
@@ -507,8 +489,9 @@ function login() {
 async function settings() {
   // Reading is open; the settings hold the token, so they need the login.
   if (!canWrite) return login()
-  const [moodle, sync, mcp, limits, logs, stats] = await Promise.all([
-    api('/moodle'), api('/sync'), api('/mcp'), api('/settings'), api('/logs?limit=30'), api('/stats'),
+  const [moodle, sync, mcp, limits, people, logs, stats] = await Promise.all([
+    api('/moodle'), api('/sync'), api('/mcp'), api('/settings'),
+    api('/users'), api('/logs?limit=30'), api('/stats'),
   ])
   const cmd = `claude mcp add --transport http noodle ${location.origin}/mcp --header "Authorization: Bearer ${mcp.token}"`
   // Claude Code rules: reading tools run unasked, writing tools always ask.
@@ -521,17 +504,17 @@ async function settings() {
 
   app.innerHTML = `
     <div class="head">
-      <h1>Einstellungen</h1>
-      <button class="ghost" id="logout">Abmelden</button>
+      <h1>Settings</h1>
+      <button class="ghost" id="logout">Sign out</button>
     </div>
 
     <div class="card">
       <h2><span class="dot ${moodle.connected ? 'ok' : moodle.configured ? 'bad' : ''}"></span>Moodle</h2>
       <form class="grid" id="moodle">
-        <input name="base_url" placeholder="Moodle URL" value="${esc(moodle.base_url || 'https://elearning.dhbw-ravensburg.de/')}" required>
-        <input name="username" type="password" placeholder="Benutzername" autocomplete="off" required>
-        <input name="password" type="password" placeholder="Passwort" autocomplete="current-password" required>
-        <div class="row"><button>Speichern</button><button class="ghost" type="button" id="check">Prüfen</button></div>
+        <input name="base_url" placeholder="Moodle url" value="${esc(moodle.base_url || 'https://elearning.dhbw-ravensburg.de/')}" required>
+        <input name="username" type="password" placeholder="Username" autocomplete="off" required>
+        <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
+        <div class="row"><button>Save</button><button class="ghost" type="button" id="check">Check</button></div>
       </form>
       <p class="err">${esc(moodle.last_error)}</p>
       <ul class="checks" id="checks" hidden></ul>
@@ -541,37 +524,53 @@ async function settings() {
       <h2><span class="dot ${sync.error ? 'bad' : 'ok'}"></span>Sync</h2>
       <p class="muted small" id="sync-status"></p>
       <div class="row">
-        <button id="sync-now">Jetzt synchronisieren</button>
-        ${sync.error ? '<button class="ghost" id="dismiss">Fehler ausblenden</button>' : ''}
+        <button id="sync-now">Sync now</button>
+        ${sync.error ? '<button class="ghost" id="dismiss">Dismiss the error</button>' : ''}
         <form class="row" id="limits">
-          <label class="muted small">alle <input name="sync_interval_minutes" type="number" min="1"
+          <label class="muted small">every <input name="sync_interval_minutes" type="number" min="1"
             value="${limits.sync_interval_minutes}" style="width:4.5rem"> min</label>
-          <label class="muted small">groß ab <input name="max_file_mb" type="number" min="0"
+          <label class="muted small">big from <input name="max_file_mb" type="number" min="0"
             value="${limits.max_file_mb}" style="width:4.5rem"> MB</label>
-          <button class="ghost">Übernehmen</button>
+          <button class="ghost">Apply</button>
         </form>
       </div>
     </div>
 
     <div class="card">
-      <h2>MCP</h2>
-      <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="${esc(cmd)}">Kopieren</button></div>
-      <p class="muted small">Lesen ohne Nachfrage, Schreiben immer mit – in <code>.claude/settings.json</code>:</p>
-      <div class="copy"><pre>${esc(rules)}</pre><button class="ghost" data-copy="${esc(rules)}">Kopieren</button></div>
+      <h2>People <span class="muted small">${people.length}</span></h2>
+      <ul class="people">${people.map((p) => `
+        <li>
+          <button class="link" data-person="${esc(p.username)}">${esc(p.username)}</button>
+          <span class="muted small">${Math.round(p.chars / 100) / 10}k · ${when(p.updated_at)}</span>
+          <span class="spacer"></span>
+          <button class="link" data-drop="${esc(p.username)}">Remove</button>
+        </li>`).join('')}
+      </ul>
+      <form class="row" id="new-person">
+        <input name="username" placeholder="Name" required>
+        <button class="ghost">Add</button>
+      </form>
+      <p class="muted small">One markdown document each, for what holds for that person only.</p>
     </div>
 
     <div class="card">
-      <h2>Zugriffe <span class="muted small">seit ${when(stats.since)}</span></h2>
+      <h2>MCP</h2>
+      <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="cmd">Copy</button></div>
+      <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
+      <div class="copy"><pre>${esc(rules)}</pre><button class="ghost" data-copy="rules">Copy</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Usage <span class="muted small">since ${when(stats.since)}</span></h2>
       <p class="muted small">
-        ${stats.mcp_calls} MCP-Aufrufe · ${stats.visitors_today} Besucher heute ·
-        ${stats.hits_today} Seitenaufrufe heute
+        ${stats.mcp_calls} MCP calls · ${stats.visitors_today} visitors today · ${stats.hits_today} requests today
       </p>
-      <table class="stats">${stats.tools.map((t) => `
+      <table class="stats">${(stats.tools || []).map((t) => `
         <tr><td class="small">${esc(t.tool)}</td>
             <td class="small" style="text-align:right">${t.calls}</td>
             <td class="muted small">${when(t.last_at)}</td></tr>`).join('')}
       </table>
-      ${stats.days.length ? `<p class="muted small">${stats.days.map((d) =>
+      ${(stats.days || []).length ? `<p class="muted small">${stats.days.map((d) =>
         `${d.day.slice(5)}: ${d.visitors}/${d.hits}`).join(' · ')}</p>` : ''}
     </div>
 
@@ -605,7 +604,7 @@ async function settings() {
     const list = document.getElementById('checks')
     check.disabled = true
     list.hidden = false
-    list.innerHTML = '<li class="muted small">Prüft…</li>'
+    list.innerHTML = '<li class="muted small">Checking…</li>'
     const typed = Object.fromEntries(new FormData(form))
     const { checks } = await api('/moodle/check', {
       method: 'POST',
@@ -641,12 +640,24 @@ async function settings() {
     route()
   }
 
-  for (const b of app.querySelectorAll('[data-copy]')) {
+  // One document per person, edited in the same dialog as everything else.
+  for (const b of app.querySelectorAll('[data-person]')) b.onclick = () => editPerson(b.dataset.person)
+  for (const b of app.querySelectorAll('[data-drop]')) {
     b.onclick = async () => {
-      await navigator.clipboard.writeText(b.dataset.copy)
-      b.textContent = '✓'
-      setTimeout(() => (b.textContent = 'Kopieren'), 1200)
+      if (!(await ask(`Remove ${b.dataset.drop}?`,
+        'Their document goes with them. The course material is not touched.', 'Remove'))) return
+      await api(`/users/${encodeURIComponent(b.dataset.drop)}`, { method: 'DELETE' })
+      route()
     }
+  }
+  document.getElementById('new-person').onsubmit = (e) => {
+    e.preventDefault()
+    const name = e.target.username.value.trim()
+    if (name) editPerson(name)
+  }
+
+  for (const b of app.querySelectorAll('[data-copy]')) {
+    b.onclick = () => copy(b, b.dataset.copy === 'cmd' ? cmd : rules)
   }
 
   document.getElementById('logout').onclick = async () => {
@@ -658,13 +669,56 @@ async function settings() {
   timer = setInterval(async () => showSync(await api('/sync')), 3000)
 }
 
+// A person's document: the save button sits at the top, so it is there however
+// long the text gets.
+async function editPerson(username) {
+  const person = await api(`/users/${encodeURIComponent(username)}`)
+    .catch(() => ({ username, markdown: '', updated_at: '' }))
+  document.getElementById('viewer-title').textContent = person.username || username
+  dl.hidden = editBtn.hidden = true
+  vbody.innerHTML = `
+    <form class="editor">
+      <div class="editor-bar">
+        <button>Save</button>
+        <button class="ghost" type="button" data-cancel>Cancel</button>
+        <span class="muted small">${person.updated_at ? when(person.updated_at) : 'new'}</span>
+      </div>
+      <p class="err"></p>
+      <textarea name="markdown" placeholder="Semester, where they struggle, how they want to be helped…">${esc(person.markdown)}</textarea>
+    </form>`
+  const form = vbody.querySelector('form')
+  form.querySelector('[data-cancel]').onclick = () => viewer.close()
+  if (!viewer.open) viewer.showModal()
+  form.elements.markdown.focus()
+
+  form.elements.markdown.onkeydown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      e.preventDefault()
+      form.requestSubmit()
+    }
+  }
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+    try {
+      await api(`/users/${encodeURIComponent(username)}`, {
+        method: 'PUT',
+        body: { markdown: form.elements.markdown.value },
+      })
+      viewer.close()
+      route()
+    } catch (err) {
+      form.querySelector('.err').textContent = err.message
+    }
+  }
+}
+
 function showSync(s) {
   const el = document.getElementById('sync-status')
   if (!el) return
   document.getElementById('sync-now').disabled = s.running
   el.innerHTML = s.running
-    ? `Läuft… ${esc(s.step)}`
-    : `Zuletzt: ${when(s.last_run?.finished_at || s.last_run?.started_at)} · Nächster: ${when(s.next_run)}` +
+    ? `Running… ${esc(s.step)}`
+    : `Last: ${when(s.last_run?.finished_at || s.last_run?.started_at)} · next: ${when(s.next_run)}` +
       (s.error ? `<br><span class="err">${esc(s.error)}</span>` : '')
 }
 
