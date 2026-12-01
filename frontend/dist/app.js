@@ -97,7 +97,7 @@ async function route() {
   try {
     canWrite = (await api('/session')).write
     document.querySelector('#find input').value = page === 's' ? decodeURIComponent(id || '') : ''
-    await sidebar(page, id)
+    await sidebar(page, id, tab, sub)
     app.scrollTop = 0
     if (page === 'k') await course(id, tab || 'original', sub)
     else if (page === 's') await search(decodeURIComponent(id || ''))
@@ -117,14 +117,18 @@ document.getElementById('find').onsubmit = (e) => {
 
 // ---------- sidebar ----------
 
-async function sidebar(page, id) {
+async function sidebar(page, id, tab, sub) {
   const modules = await api('/modules')
   // What is in use: courses Moodle still runs and that are not archived. The
   // archived ones live in the settings, so this list stays short.
   const open = modules.filter((m) => m.active && !m.archived)
 
+  // Looking at the info of one course and clicking the next means wanting its
+  // info, not its originals: the place one is in stays.
+  const keep = page === 'k' && tab ? `/${tab}${sub ? '/' + sub : ''}` : ''
+
   const item = (m) => `
-    <a class="item ${page === 'k' && String(m.id) === id ? 'on' : ''}" href="#/k/${m.id}" title="${esc(m.name)}">
+    <a class="item ${page === 'k' && String(m.id) === id ? 'on' : ''}" href="#/k/${m.id}${keep}" title="${esc(m.name)}">
       <span class="name">${esc(short(m.name))}</span>
       <span>${m.file_count}</span>
     </a>`
