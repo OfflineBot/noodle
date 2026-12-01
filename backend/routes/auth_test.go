@@ -229,3 +229,29 @@ func TestMCPRolesFollowTheToken(t *testing.T) {
 		t.Fatalf("a wrong token = %d", status)
 	}
 }
+
+// Behind the tunnel every request comes from the same container, so the limiter
+// has to count per visitor instead of putting them all in one bucket.
+func TestRateLimitCountsPerVisitor(t *testing.T) {
+	app := testApp(t)
+	remaining := func(ip string) string {
+		request := httptest.NewRequest(http.MethodGet, "/api/modules", nil)
+		if ip != "" {
+			request.Header.Set("CF-Connecting-IP", ip)
+		}
+		response, err := app.Test(request, -1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response.Header.Get("X-RateLimit-Remaining")
+	}
+
+	first := remaining("203.0.113.7")
+	second := remaining("198.51.100.4")
+	if first != second {
+		t.Fatalf("two visitors share a bucket: %q then %q", first, second)
+	}
+	if again := remaining("203.0.113.7"); again == first {
+		t.Fatalf("the same visitor must count down: %q then %q", first, again)
+	}
+}
