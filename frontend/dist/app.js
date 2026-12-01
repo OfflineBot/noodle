@@ -43,7 +43,7 @@ function login() {
     <div class="login">
       <h1>🍜 Noodle</h1>
       <form>
-        <input type="password" name="password" placeholder="Passwort" autofocus required>
+        <input type="password" name="password" placeholder="Token" autofocus required>
         <button class="btn">Anmelden</button>
         <p class="err"></p>
       </form>
@@ -55,7 +55,7 @@ function login() {
       await api('/login', { method: 'POST', body: { password: form.password.value } })
       route()
     } catch (err) {
-      form.querySelector('.err').textContent = 'Falsches Passwort'
+      form.querySelector('.err').textContent = 'Falscher Token'
     }
   }
 }
@@ -287,10 +287,7 @@ async function settings() {
 
     <div class="card">
       <h2>MCP</h2>
-      <p class="muted small">Lesen &amp; Schreiben</p>
-      ${copyRow(cmd('noodle', tokens.write_token))}
-      <p class="muted small">Nur lesen</p>
-      ${copyRow(cmd('noodle-read', tokens.read_token))}
+      ${copyRow(cmd('noodle', tokens.token))}
     </div>
 
     <button class="btn ghost" id="logout">Abmelden</button>`

@@ -2,18 +2,16 @@ package config
 
 import "testing"
 
-func TestLoadRequiresTokens(t *testing.T) {
-	t.Setenv("DS_READ_TOKEN", "")
+func TestLoadRequiresTheToken(t *testing.T) {
+	t.Setenv("DS_TOKEN", "")
 	t.Setenv("DS_WRITE_TOKEN", "")
 	if _, err := Load(""); err == nil {
-		t.Fatal("expected missing tokens to fail")
+		t.Fatal("expected a missing token to fail")
 	}
 }
 
 func TestLoadEnvOverrides(t *testing.T) {
-	t.Setenv("DS_READ_TOKEN", "read")
-	t.Setenv("DS_WRITE_TOKEN", "write")
-	t.Setenv("DS_FRONTEND_PASSWORD", "pw")
+	t.Setenv("DS_TOKEN", "secret")
 	t.Setenv("DS_SYNC_INTERVAL_MINUTES", "5")
 
 	cfg, err := Load("")
@@ -28,11 +26,15 @@ func TestLoadEnvOverrides(t *testing.T) {
 	}
 }
 
-func TestEqualTokensRejected(t *testing.T) {
-	t.Setenv("DS_READ_TOKEN", "same")
-	t.Setenv("DS_WRITE_TOKEN", "same")
-	t.Setenv("DS_FRONTEND_PASSWORD", "pw")
-	if _, err := Load(""); err == nil {
-		t.Fatal("read and write token must not be equal")
+// A deployment that still sets the old name keeps working.
+func TestWriteTokenStillCounts(t *testing.T) {
+	t.Setenv("DS_TOKEN", "")
+	t.Setenv("DS_WRITE_TOKEN", "from-the-old-name")
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Token != "from-the-old-name" {
+		t.Fatalf("token = %q", cfg.Token)
 	}
 }

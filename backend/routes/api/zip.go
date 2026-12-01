@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path"
 	"regexp"
 	"strings"
 
@@ -41,7 +42,8 @@ func (h *Handler) zipModule(c *fiber.Ctx) error {
 		if err != nil {
 			continue
 		}
-		entries = append(entries, entry{uniqueName(taken, folder(f.Area)+"/"+f.Filename), path})
+		entries = append(entries, entry{
+			uniqueName(taken, folder(f.Area)+"/"+entryName(f.Filename)), path})
 	}
 
 	name := strings.Trim(unsafeName.ReplaceAllString(module.Name, "_"), "_")
@@ -62,6 +64,18 @@ func (h *Handler) zipModule(c *fiber.Ctx) error {
 		}
 	})
 	return nil
+}
+
+// entryName keeps a name from Moodle from carrying a path of its own into the
+// zip, where it would land outside the folder it belongs to.
+func entryName(filename string) string {
+	// A windows style name has to lose its separators before the base is taken,
+	// which on this platform only knows "/".
+	name := path.Base(strings.ReplaceAll(filename, `\`, "/"))
+	if name = strings.TrimSpace(strings.Trim(name, ".")); name == "" {
+		return "datei"
+	}
+	return name
 }
 
 func folder(area string) string {

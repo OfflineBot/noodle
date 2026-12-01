@@ -40,13 +40,11 @@ func testApp(t *testing.T) *fiber.App {
 		t.Fatal(err)
 	}
 	cfg := config.Config{
-		ReadToken:        "read",
-		WriteToken:       "write",
-		FrontendPassword: "pw",
-		FrontendDir:      t.TempDir(),
-		CORSOrigins:      []string{"http://localhost:5173"},
+		Token:       "secret",
+		FrontendDir: t.TempDir(),
+		CORSOrigins: []string{"http://localhost:5173"},
 	}
-	account := moodle.NewAccount(db, cfg.WriteToken)
+	account := moodle.NewAccount(db, cfg.Token)
 	app := fiber.New()
 	Register(app, Deps{
 		Cfg:     cfg,
@@ -82,61 +80,60 @@ func call(t *testing.T, app *fiber.App, method, path string, headers map[string]
 	return response.StatusCode, raw
 }
 
-// A frontend of its own logs in with the password and uses the token it gets as
-// its bearer token from then on.
-func TestLoginReturnsASessionTokenThatWorksOnTheAPI(t *testing.T) {
+// Reading is open to anyone; the token is only needed to change something.
+func TestReadingIsOpenAndWritingNeedsTheToken(t *testing.T) {
 	app := testApp(t)
 
-	status, raw := call(t, app, http.MethodPost, "/api/login", nil, `{"password":"pw"}`)
-	if status != http.StatusOK {
-		t.Fatalf("login = %d %s", status, raw)
+	if status, raw := call(t, app, http.MethodGet, "/api/modules", nil, ""); status != http.StatusOK {
+		t.Fatalf("reading without a token = %d %s", status, raw)
 	}
-	var out struct {
-		Token string `json:"token"`
-	}
-	if err := json.Unmarshal(raw, &out); err != nil || out.Token == "" {
-		t.Fatalf("login body = %s (%v)", raw, err)
+	if status, _ := call(t, app, http.MethodPut, "/api/general", nil, `{"markdown":"x"}`); status != http.StatusUnauthorized {
+		t.Fatalf("writing without a token = %d", status)
 	}
 
-	session := map[string]string{"Authorization": "Bearer " + out.Token}
-	if status, raw = call(t, app, http.MethodGet, "/api/modules", session, ""); status != http.StatusOK {
-		t.Fatalf("reading with a session token = %d %s", status, raw)
+	token := map[string]string{"Authorization": "Bearer secret"}
+	if status, raw := call(t, app, http.MethodPut, "/api/general", token, `{"markdown":"# Exams"}`); status != http.StatusNoContent {
+		t.Fatalf("writing with the token = %d %s", status, raw)
 	}
-	// A session may write, which is what the frontend needs.
-	status, raw = call(t, app, http.MethodPut, "/api/general", session, `{"markdown":"# Exams"}`)
-	if status != http.StatusNoContent {
-		t.Fatalf("writing with a session token = %d %s", status, raw)
-	}
-	if status, raw = call(t, app, http.MethodGet, "/api/general", session, ""); status != http.StatusOK ||
+	if status, raw := call(t, app, http.MethodGet, "/api/general", nil, ""); status != http.StatusOK ||
 		!strings.Contains(string(raw), "Exams") {
 		t.Fatalf("general = %d %s", status, raw)
 	}
 }
 
-func TestLoginRefusesTheWrongPassword(t *testing.T) {
+// The login hands the token in once and gets it back as a cookie.
+func TestLoginTakesTheTokenAndSetsTheCookie(t *testing.T) {
 	app := testApp(t)
-	if status, _ := call(t, app, http.MethodPost, "/api/login", nil, `{"password":"nope"}`); status != http.StatusUnauthorized {
-		t.Fatalf("wrong password = %d", status)
+
+	status, raw := call(t, app, http.MethodPost, "/api/login", nil, `{"token":"secret"}`)
+	if status != http.StatusOK {
+		t.Fatalf("login = %d %s", status, raw)
 	}
-	if status, _ := call(t, app, http.MethodGet, "/api/modules", nil, ""); status != http.StatusUnauthorized {
-		t.Fatalf("no token = %d", status)
+	var out struct {
+		OK    bool `json:"ok"`
+		Write bool `json:"write"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil || !out.OK || !out.Write {
+		t.Fatalf("login body = %s (%v)", raw, err)
+	}
+	// A login form calls its field "password", which is taken as well.
+	if status, _ = call(t, app, http.MethodPost, "/api/login", nil, `{"password":"secret"}`); status != http.StatusOK {
+		t.Fatalf("password field = %d", status)
+	}
+	cookie := map[string]string{"Cookie": "ds_session=secret"}
+	if status, _ = call(t, app, http.MethodPut, "/api/general", cookie, `{"markdown":"y"}`); status != http.StatusNoContent {
+		t.Fatalf("writing with the cookie = %d", status)
 	}
 }
 
-// The read token may read and nothing else; the write token may do everything.
-func TestTokenRolesStayAsTheyWere(t *testing.T) {
+func TestLoginRefusesAWrongToken(t *testing.T) {
 	app := testApp(t)
-	read := map[string]string{"Authorization": "Bearer read"}
-	write := map[string]string{"Authorization": "Bearer write"}
-
-	if status, _ := call(t, app, http.MethodGet, "/api/modules", read, ""); status != http.StatusOK {
-		t.Fatalf("read token reading = %d", status)
+	if status, _ := call(t, app, http.MethodPost, "/api/login", nil, `{"token":"nope"}`); status != http.StatusUnauthorized {
+		t.Fatalf("wrong token = %d", status)
 	}
-	if status, _ := call(t, app, http.MethodPut, "/api/general", read, `{"markdown":"x"}`); status != http.StatusForbidden {
-		t.Fatalf("read token writing = %d", status)
-	}
-	if status, _ := call(t, app, http.MethodPut, "/api/general", write, `{"markdown":"x"}`); status != http.StatusNoContent {
-		t.Fatalf("write token writing = %d", status)
+	wrong := map[string]string{"Authorization": "Bearer nope"}
+	if status, _ := call(t, app, http.MethodGet, "/api/modules", wrong, ""); status != http.StatusUnauthorized {
+		t.Fatalf("a wrong token must not even read: %d", status)
 	}
 }
 
@@ -158,8 +155,8 @@ func TestCORSAllowsTheConfiguredOrigin(t *testing.T) {
 	}
 }
 
-// A session from before a password change is unknown: 401, so the frontend
-// shows its login again instead of an error.
+// A session from before the token changed is unknown: 401, so the frontend asks
+// for the token again instead of showing an error.
 func TestStaleSessionIsUnauthorized(t *testing.T) {
 	app := testApp(t)
 	stale := map[string]string{"Cookie": sessionCookie + "=old-session"}
@@ -168,17 +165,61 @@ func TestStaleSessionIsUnauthorized(t *testing.T) {
 	}
 }
 
-// The settings page shows the MCP tokens; the read token must never reach
-// the write token through it.
-func TestMCPTokensNeedFullAccess(t *testing.T) {
+// The settings page shows the MCP setup; a plain reader must not get the token
+// out of it.
+func TestMCPTokenNeedsFullAccess(t *testing.T) {
 	app := testApp(t)
-	read := map[string]string{"Authorization": "Bearer read"}
-	if status, _ := call(t, app, http.MethodGet, "/api/mcp", read, ""); status != http.StatusForbidden {
-		t.Fatalf("read token = %d", status)
+	if status, _ := call(t, app, http.MethodGet, "/api/mcp", nil, ""); status != http.StatusForbidden {
+		t.Fatalf("without the token = %d", status)
 	}
-	session := map[string]string{"Cookie": sessionCookie + "=" + sessionToken(hash("pw"))}
+	session := map[string]string{"Cookie": sessionCookie + "=secret"}
 	status, raw := call(t, app, http.MethodGet, "/api/mcp", session, "")
-	if status != http.StatusOK || !strings.Contains(string(raw), `"write_token":"write"`) {
-		t.Fatalf("session = %d %s", status, raw)
+	if status != http.StatusOK || !strings.Contains(string(raw), `"token":"secret"`) {
+		t.Fatalf("with the token = %d %s", status, raw)
+	}
+}
+
+// Over MCP, reading needs no token and the token adds the writing tools.
+func TestMCPRolesFollowTheToken(t *testing.T) {
+	app := testApp(t)
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	headers := func(extra map[string]string) map[string]string {
+		h := map[string]string{"Accept": "application/json, text/event-stream"}
+		for k, v := range extra {
+			h[k] = v
+		}
+		return h
+	}
+	count := func(raw []byte) int {
+		var out struct {
+			Result struct {
+				Tools []struct{} `json:"tools"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatalf("tools/list = %s (%v)", raw, err)
+		}
+		return len(out.Result.Tools)
+	}
+
+	status, raw := call(t, app, http.MethodPost, "/mcp", headers(nil), body)
+	if status != http.StatusOK {
+		t.Fatalf("reading tools without a token = %d %s", status, raw)
+	}
+	open := count(raw)
+
+	status, raw = call(t, app, http.MethodPost, "/mcp",
+		headers(map[string]string{"Authorization": "Bearer secret"}), body)
+	if status != http.StatusOK {
+		t.Fatalf("with the token = %d %s", status, raw)
+	}
+	if full := count(raw); full <= open {
+		t.Fatalf("the token must add tools: %d with, %d without", full, open)
+	}
+
+	status, _ = call(t, app, http.MethodPost, "/mcp",
+		headers(map[string]string{"Authorization": "Bearer nope"}), body)
+	if status != http.StatusUnauthorized {
+		t.Fatalf("a wrong token = %d", status)
 	}
 }

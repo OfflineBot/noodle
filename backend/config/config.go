@@ -17,13 +17,13 @@ type Moodle struct {
 }
 
 type Config struct {
-	Addr       string `json:"addr"`
-	DataDir    string `json:"data_dir"`
-	ReadToken  string `json:"read_token"`
+	Addr    string `json:"addr"`
+	DataDir string `json:"data_dir"`
+	// Token unlocks writing, over the API and over MCP; reading needs nothing.
+	Token string `json:"token"`
+	// WriteToken is the former name of Token, still read so a deployment keeps
+	// working until its environment is updated.
 	WriteToken string `json:"write_token"`
-	// FrontendPassword is what POST /api/login takes; the token it returns may
-	// read and write.
-	FrontendPassword string `json:"frontend_password"`
 	// FrontendDir is where a built frontend lies, if one is served from here.
 	FrontendDir     string        `json:"frontend_dir"`
 	SyncInterval    time.Duration `json:"-"`
@@ -64,28 +64,24 @@ func Load(path string) (Config, error) {
 
 	envString("DS_ADDR", &cfg.Addr)
 	envString("DS_DATA_DIR", &cfg.DataDir)
-	envString("DS_READ_TOKEN", &cfg.ReadToken)
+	envString("DS_TOKEN", &cfg.Token)
 	envString("DS_WRITE_TOKEN", &cfg.WriteToken)
-	envString("DS_FRONTEND_PASSWORD", &cfg.FrontendPassword)
 	envString("DS_FRONTEND_DIR", &cfg.FrontendDir)
 	envString("DS_LOG_LEVEL", &cfg.LogLevel)
 	envList("DS_CORS_ORIGINS", &cfg.CORSOrigins)
 	envString("DS_MOODLE_BASE_URL", &cfg.Moodle.BaseURL)
 	envInt("DS_SYNC_INTERVAL_MINUTES", &cfg.SyncIntervalMin)
 
+	if cfg.Token == "" {
+		cfg.Token = cfg.WriteToken
+	}
 	cfg.SyncInterval = time.Duration(cfg.SyncIntervalMin) * time.Minute
 	return cfg, cfg.validate()
 }
 
 func (c Config) validate() error {
-	if c.ReadToken == "" || c.WriteToken == "" {
-		return errors.New("read_token and write_token must be set")
-	}
-	if c.FrontendPassword == "" {
-		return errors.New("frontend_password must be set")
-	}
-	if c.ReadToken == c.WriteToken {
-		return errors.New("read_token and write_token must differ")
+	if c.Token == "" {
+		return errors.New("token must be set (DS_TOKEN)")
 	}
 	if c.SyncIntervalMin < 1 {
 		return errors.New("sync_interval_minutes must be at least 1")

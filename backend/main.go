@@ -61,7 +61,7 @@ func run(configPath string) error {
 		slog.Warn("orphaned files not removed", "err", err)
 	}
 
-	account := moodle.NewAccount(db, cfg.WriteToken)
+	account := moodle.NewAccount(db, cfg.Token)
 	client := moodle.NewClient(account)
 	syncService := syncsvc.New(db, client, files)
 

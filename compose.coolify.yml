@@ -9,9 +9,8 @@ services:
       DS_ADDR: 0.0.0.0:19080
       DS_DATA_DIR: /data
       DS_FRONTEND_DIR: /app/frontend/dist
-      DS_READ_TOKEN: ${DS_READ_TOKEN:?}
-      DS_WRITE_TOKEN: ${DS_WRITE_TOKEN:?}
-      DS_FRONTEND_PASSWORD: ${DS_FRONTEND_PASSWORD:?}
+      # DS_WRITE_TOKEN is still read as the former name of DS_TOKEN.
+      DS_TOKEN: ${DS_TOKEN:-${DS_WRITE_TOKEN:-}}
       # The Moodle username and password are entered on the settings page.
       DS_MOODLE_BASE_URL: ${DS_MOODLE_BASE_URL:-}
       DS_SYNC_INTERVAL_MINUTES: ${DS_SYNC_INTERVAL_MINUTES:-30}
