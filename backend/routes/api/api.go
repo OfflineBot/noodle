@@ -24,9 +24,8 @@ type Handler struct {
 	Moodle  *moodle.Client
 	// DefaultInterval is the sync interval from the configuration file.
 	DefaultInterval time.Duration
-	// ReadToken and WriteToken are handed to the frontend for the MCP setup.
-	ReadToken  string
-	WriteToken string
+	// Token is handed to a caller that already holds it, for the MCP setup.
+	Token string
 }
 
 // FullAccess is set in the request locals by the auth middleware when the
@@ -36,7 +35,10 @@ const FullAccess = "full_access"
 func Register(r fiber.Router, h *Handler) {
 	r.Get("/areas", h.listAreas)
 
-	r.Get("/session", func(c *fiber.Ctx) error { return c.JSON(fiber.Map{"ok": true}) })
+	r.Get("/session", func(c *fiber.Ctx) error {
+		full, _ := c.Locals(FullAccess).(bool)
+		return c.JSON(fiber.Map{"ok": true, "write": full})
+	})
 
 	r.Get("/general", h.getGeneral)
 	r.Put("/general", h.putGeneral)

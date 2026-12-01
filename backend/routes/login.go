@@ -8,23 +8,29 @@ import (
 	"github.com/OfflineBot/noodle/backend/config"
 )
 
-// registerLogin mounts what is reachable without a token: logging in, and
-// logging out, which only clears the cookie a frontend served from here uses.
+// registerLogin mounts what is reachable without a token: handing in the token
+// to unlock writing, and dropping it again.
 func registerLogin(app *fiber.App, cfg config.Config, rateLimitLogin fiber.Handler) {
-	// A frontend of its own posts JSON here and keeps the token it gets back.
+	// Reading needs nothing; this is where a frontend hands in the token for
+	// everything else and gets it back as a cookie. "password" is taken as
+	// well, because that is what a login form calls its field.
 	app.Post("/api/login", rateLimitLogin, func(c *fiber.Ctx) error {
 		var body struct {
+			Token    string `json:"token"`
 			Password string `json:"password"`
 		}
 		if err := c.BodyParser(&body); err != nil {
 			return fiber.NewError(fiber.StatusBadRequest, "invalid body")
 		}
-		if !sameSecret(body.Password, cfg.FrontendPassword) {
-			return fiber.NewError(fiber.StatusUnauthorized, "wrong password")
+		given := body.Token
+		if given == "" {
+			given = body.Password
 		}
-		token := sessionToken(hash(cfg.FrontendPassword))
-		setSession(c, token)
-		return c.JSON(fiber.Map{"token": token})
+		if given == "" || !sameSecret(given, cfg.Token) {
+			return fiber.NewError(fiber.StatusUnauthorized, "wrong token")
+		}
+		setSession(c, cfg.Token)
+		return c.JSON(fiber.Map{"ok": true, "write": true})
 	})
 
 	app.Post("/api/logout", func(c *fiber.Ctx) error {

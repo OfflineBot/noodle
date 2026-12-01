@@ -55,8 +55,8 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 
 | | | |
 |---|---|---|
-| `GET` | `/api/session` | 200 while the token is valid |
-| `POST` | `/api/login` | `{password}` → `{token}` |
+| `GET` | `/api/session` | `{ok, write}` - whether this caller may write |
+| `POST` | `/api/login` | `{token}` → `{ok, write}`, sets the cookie |
 | `POST` | `/api/logout` | clears the cookie |
 | `GET` | `/api/general` | `{markdown}` - what counts for every module, read this first |
 | `PUT` | `/api/general` | `{markdown}` |
@@ -94,8 +94,8 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 
 ## MCP, for comparison
 
-Agents use `/mcp` with the read or write token and have the same reach, minus the
-Moodle credentials: they can read everything, write files, modules and the general
+Agents use `/mcp` - without a token for reading, with the token for writing - and
+have the same reach, minus the Moodle credentials: they can read everything, write files, modules and the general
 document, trigger a sync, check the connection and read the log. Setting up the
 Moodle connection stays a job for the frontend.
 

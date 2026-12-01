@@ -104,9 +104,7 @@ environment variable:
 | `addr` | `DS_ADDR` | `127.0.0.1:19080` |
 | `data_dir` | `DS_DATA_DIR` | `./data` |
 | `frontend_dir` | `DS_FRONTEND_DIR` | `../frontend/dist` (a built frontend, if any) |
-| `read_token` | `DS_READ_TOKEN` | – (required) |
-| `write_token` | `DS_WRITE_TOKEN` | – (required, must differ) |
-| `frontend_password` | `DS_FRONTEND_PASSWORD` | – (required) |
+| `token` | `DS_TOKEN` | – (required; `DS_WRITE_TOKEN` is still read as its former name) |
 | `sync_interval_minutes` | `DS_SYNC_INTERVAL_MINUTES` | `30` |
 | `log_level` | `DS_LOG_LEVEL` | `info` |
 | `cors_origins` | `DS_CORS_ORIGINS` | – (origins a frontend of its own may call from) |
@@ -142,11 +140,16 @@ agent can test the connection and read its status, nothing more.
 
 ## Security
 
-- No user accounts: one read token, one write token, one frontend password. The
-  password logs in and the session token it returns may read and write.
-- The REST API needs `Authorization: Bearer <token>` or a session cookie:
-  `GET`/`HEAD` accept the read token, every other method needs the write token or
-  a session. On MCP the token decides which tools exist for the session.
+- No user accounts and one secret: the token. Reading needs nothing, changing
+  anything needs the token.
+- `GET` and `HEAD` under `/api` are open. Every other method needs the token, as
+  `Authorization: Bearer <token>` or as the cookie `POST /api/login` sets. A
+  token that is present but wrong is a 401, also on a read, so a frontend asks
+  for it again. On MCP a request without a token gets the reading tools and the
+  token adds the writing ones.
+- **Reading is open to whoever reaches the server.** Behind a public hostname
+  that means the course material is public; put the instance behind a tunnel
+  with access control if that is not wanted.
 - Tokens and the password are compared as SHA-256 hashes in constant time.
 - Rate limit of 120 requests per minute on `/api`, `/mcp` and `/login`.
 - File access is restricted to the file root; stored names are sanitised.
@@ -283,11 +286,11 @@ belongs to the frontend. `frontend/README.md` holds the whole contract: logging
 in, the endpoint table, the shape of a module and a file, and the Dockerfile
 stage for bundling a build into the image.
 
-Short version: `POST /api/login` with the password returns a session token that
-may read and write, every call carries it as `Authorization: Bearer <token>`,
-`GET /api/session` says whether it still holds, and a frontend on another origin
-has to be listed in `cors_origins` / `DS_CORS_ORIGINS`. The read and write tokens
-from the configuration are for agents, not for browsers.
+Short version: reading needs nothing at all. For everything else the frontend
+sends the token as `Authorization: Bearer <token>`, or hands it to
+`POST /api/login` once and relies on the cookie that sets. `GET /api/session`
+answers `{"write": true}` while the caller may write, and a frontend on another
+origin has to be listed in `cors_origins` / `DS_CORS_ORIGINS`.
 
 ## REST API
 

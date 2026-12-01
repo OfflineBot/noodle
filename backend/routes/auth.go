@@ -21,48 +21,43 @@ func sameSecret(a, b string) bool {
 	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
 }
 
-// tokenRole tells the MCP server which role a bearer token acts in.
+// tokenRole tells the MCP server which role a request acts in: reading is open
+// to anyone, writing needs the token.
 func tokenRole(cfg config.Config) func(string) mcp.Role {
 	return func(token string) mcp.Role {
 		switch {
 		case token == "":
-			return mcp.RoleNone
-		case sameSecret(token, cfg.WriteToken):
-			return mcp.RoleWrite
-		case sameSecret(token, cfg.ReadToken):
 			return mcp.RoleRead
+		case sameSecret(token, cfg.Token):
+			return mcp.RoleWrite
 		default:
 			return mcp.RoleNone
 		}
 	}
 }
 
-// tokenAuth protects the API: the write token and a logged in session may do
-// everything, the read token may read. A frontend of its own sends the session
-// token it got from POST /api/login as its bearer token, so the API works the
-// same whether it is called from this origin or another one.
+// tokenAuth guards the API: reading is open, changing anything needs the token.
+// It arrives as a bearer header or as the cookie POST /api/login sets, so a
+// frontend works the same from this origin or from another one.
 func tokenAuth(cfg config.Config) fiber.Handler {
-	session := sessionToken(hash(cfg.FrontendPassword))
 	return func(c *fiber.Ctx) error {
 		token := strings.TrimPrefix(c.Get(fiber.HeaderAuthorization), "Bearer ")
 		if token == "" {
 			token = c.Cookies(sessionCookie)
 		}
-		if token == "" {
-			return fiber.NewError(fiber.StatusUnauthorized, "bearer token or session required")
-		}
-		if sameSecret(token, cfg.WriteToken) || sameSecret(token, session) {
-			c.Locals(api.FullAccess, true)
-			return c.Next()
-		}
-		if sameSecret(token, cfg.ReadToken) {
-			if c.Method() == fiber.MethodGet || c.Method() == fiber.MethodHead {
+		if token != "" {
+			if sameSecret(token, cfg.Token) {
+				c.Locals(api.FullAccess, true)
 				return c.Next()
 			}
-			return fiber.NewError(fiber.StatusForbidden, "token not allowed for this request")
+			// A token that is present but wrong - a session from before the
+			// token changed, say - is reported even on a read, so a frontend
+			// asks for it again instead of quietly carrying it around.
+			return fiber.NewError(fiber.StatusUnauthorized, "invalid token")
 		}
-		// An unknown token, e.g. a session from before a password change, is
-		// a 401 so a frontend knows to show its login again.
-		return fiber.NewError(fiber.StatusUnauthorized, "invalid token or session")
+		if c.Method() == fiber.MethodGet || c.Method() == fiber.MethodHead {
+			return c.Next()
+		}
+		return fiber.NewError(fiber.StatusUnauthorized, "token required")
 	}
 }

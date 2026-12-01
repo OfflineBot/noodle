@@ -1,6 +1,6 @@
 // Package mcp exposes the modules, originals and prepared contents to AI agents
-// over MCP (streamable HTTP). Read tokens get the reading tools, write tokens
-// additionally get the tools that prepare content.
+// over MCP (streamable HTTP). Reading needs no token; the token additionally
+// unlocks the tools that change something.
 package mcp
 
 import (
@@ -59,12 +59,13 @@ func Handler(d Deps) http.Handler {
 	return authorized(d.Authorize, handler)
 }
 
-// authorized answers an unknown token with 401 instead of a protocol error.
+// authorized answers a wrong token with 401 instead of a protocol error. No
+// token at all is fine: it gets the reading tools.
 func authorized(authorize func(string) Role, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if authorize(bearer(r)) == RoleNone {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="noodle"`)
-			http.Error(w, "bearer token required", http.StatusUnauthorized)
+			http.Error(w, "invalid token", http.StatusUnauthorized)
 			return
 		}
 		next.ServeHTTP(w, r)
