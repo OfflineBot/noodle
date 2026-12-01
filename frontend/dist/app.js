@@ -500,6 +500,16 @@ function login() {
 
 // ---------- settings ----------
 
+// What the reader opened stays open across a re-render of the page.
+const opened = new Set(['moodle', 'sync'])
+
+function foldable(key, title, count, body) {
+  return `<details class="card" data-fold="${key}" ${opened.has(key) ? 'open' : ''}>
+    <summary><h2>${title}${count === undefined ? '' : ` <span class="muted small">${count}</span>`}</h2></summary>
+    ${body}
+  </details>`
+}
+
 async function settings() {
   // Reading is open; the settings hold the token, so they need the login.
   if (!canWrite) return login()
@@ -532,8 +542,7 @@ async function settings() {
       <button class="ghost" id="logout">Sign out</button>
     </div>
 
-    <div class="card">
-      <h2><span class="dot ${moodle.connected ? 'ok' : moodle.configured ? 'bad' : ''}"></span>Moodle</h2>
+    ${foldable('moodle', `<span class="dot ${moodle.connected ? 'ok' : moodle.configured ? 'bad' : ''}"></span>Moodle`, undefined, `
       <form class="grid" id="moodle">
         <input name="base_url" placeholder="Moodle url" value="${esc(moodle.base_url || 'https://elearning.dhbw-ravensburg.de/')}" required>
         <input name="username" type="password" placeholder="Username" autocomplete="off" required>
@@ -541,27 +550,25 @@ async function settings() {
         <div class="row"><button>Save</button><button class="ghost" type="button" id="check">Check</button></div>
       </form>
       <p class="err">${esc(moodle.last_error)}</p>
-      <ul class="checks" id="checks" hidden></ul>
-    </div>
+      <ul class="checks" id="checks" hidden></ul>`)}
 
-    <div class="card">
-      <h2><span class="dot ${sync.error ? 'bad' : 'ok'}"></span>Sync</h2>
+    ${foldable('sync', `<span class="dot ${sync.error ? 'bad' : 'ok'}"></span>Sync`, undefined, `
       <p class="muted small" id="sync-status"></p>
+      <p class="err small" id="sync-note"></p>
       <div class="row">
         <button id="sync-now">Sync now</button>
         ${sync.error ? '<button class="ghost" id="dismiss">Dismiss the error</button>' : ''}
         <form class="row" id="limits">
-          <label class="muted small">every <input name="sync_interval_minutes" type="number" min="1"
+          <label class="muted small">every <input name="sync_interval_minutes" type="number"
+            min="${limits.min_interval_minutes}" step="5"
             value="${limits.sync_interval_minutes}" style="width:4.5rem"> min</label>
           <label class="muted small">big from <input name="max_file_mb" type="number" min="0"
             value="${limits.max_file_mb}" style="width:4.5rem"> MB</label>
           <button class="ghost">Apply</button>
         </form>
-      </div>
-    </div>
+      </div>`)}
 
-    <div class="card">
-      <h2>People <span class="muted small">${people.length}</span></h2>
+    ${foldable('people', 'People', people.length, `
       <ul class="people">${people.map((p) => `
         <li>
           <button class="link" data-person="${esc(p.username)}">${esc(p.username)}</button>
@@ -574,11 +581,9 @@ async function settings() {
         <input name="username" placeholder="Name" required>
         <button class="ghost">Add</button>
       </form>
-      <p class="muted small">One markdown document each, for what holds for that person only.</p>
-    </div>
+      <p class="muted small">One markdown document each, for what holds for that person only.</p>`)}
 
-    <div class="card">
-      <h2>Archived courses <span class="muted small">${archived.length}</span></h2>
+    ${foldable('archive', 'Archived courses', archived.length, `
       ${archived.length ? `<ul class="people">${archived.map((m) => `
         <li>
           <a href="#/k/${m.id}">${esc(short(m.name))}</a>
@@ -595,11 +600,9 @@ async function settings() {
       <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
       <div class="copy"><pre>${esc(rules)}</pre><button class="ghost" data-copy="rules">Copy</button></div>
       <p class="muted small">Desktop app – <code>claude_desktop_config.json</code>:</p>
-      <div class="copy"><pre>${esc(desktop)}</pre><button class="ghost" data-copy="desktop">Copy</button></div>
-    </div>
+      <div class="copy"><pre>${esc(desktop)}</pre><button class="ghost" data-copy="desktop">Copy</button></div>`)}
 
-    <div class="card">
-      <h2>Usage <span class="muted small">since ${when(stats.since)}</span></h2>
+    ${foldable('usage', `Usage <span class="muted small">since ${when(stats.since)}</span>`, undefined, `
       <p class="muted small">
         ${stats.mcp_calls} MCP calls · ${stats.visitors} visitors · ${stats.hits} requests
         <span class="muted">(today ${stats.visitors_today} / ${stats.hits_today})</span>
@@ -610,18 +613,19 @@ async function settings() {
             <td class="muted small">${when(t.last_at)}</td></tr>`).join('')}
       </table>
       ${(stats.days || []).length ? `<p class="muted small">${stats.days.map((d) =>
-        `${d.day.slice(5)}: ${d.visitors}/${d.hits}`).join(' · ')}</p>` : ''}
-    </div>
+        `${d.day.slice(5)}: ${d.visitors}/${d.hits}`).join(' · ')}</p>` : ''}`)}
 
-    <details class="card log">
-      <summary>Log <span class="muted small">${logs.length}</span></summary>
-      <table>${logs.map((l) => `
+    ${foldable('log', 'Log', logs.length, `
+      <table class="log">${logs.map((l) => `
         <tr><td class="muted small">${when(l.at)}</td>
             <td class="small ${l.level === 'error' ? 'bad' : l.level === 'warn' ? 'warn' : 'muted'}">${esc(l.level)}</td>
             <td class="small">${esc(l.message)}</td>
             <td class="muted small">${esc(l.detail || '')}</td></tr>`).join('')}
-      </table>
-    </details>`
+      </table>`)}`
+
+  for (const fold of app.querySelectorAll('[data-fold]')) {
+    fold.ontoggle = () => (fold.open ? opened.add(fold.dataset.fold) : opened.delete(fold.dataset.fold))
+  }
 
   const form = document.getElementById('moodle')
   form.onsubmit = async (e) => {
@@ -656,7 +660,15 @@ async function settings() {
   }
 
   document.getElementById('sync-now').onclick = async () => {
-    await api('/sync', { method: 'POST' }).catch(() => {})
+    // A refused run has a reason - one is running, or the last one just ran -
+    // and swallowing it leaves a button that seems to do nothing.
+    const note = document.getElementById('sync-note')
+    note.textContent = ''
+    try {
+      await api('/sync', { method: 'POST' })
+    } catch (err) {
+      note.textContent = err.message
+    }
     showSync(await api('/sync'))
   }
   const dismiss = document.getElementById('dismiss')

@@ -11,6 +11,11 @@ import (
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
+// MinInterval is the shortest schedule allowed. Moodle is not a feed: a run
+// takes minutes, nothing changes between two of them, and the courses stay on
+// someone else's server.
+const MinInterval = 30 * time.Minute
+
 const (
 	settingInterval = "sync_interval_minutes"
 	// settingErrorSeen holds the id of the failed run the user dismissed, so a
@@ -25,16 +30,20 @@ func (s *Service) Interval(fallback time.Duration) time.Duration {
 		return fallback
 	}
 	minutes, err := strconv.Atoi(value)
-	if err != nil || minutes < 1 {
+	if err != nil {
 		return fallback
 	}
-	return time.Duration(minutes) * time.Minute
+	interval := time.Duration(minutes) * time.Minute
+	if interval < MinInterval {
+		return MinInterval
+	}
+	return interval
 }
 
 // SetInterval stores a new interval and lets the scheduler pick it up at once.
 func (s *Service) SetInterval(minutes int) error {
-	if minutes < 1 {
-		return errors.New("interval must be at least 1 minute")
+	if time.Duration(minutes)*time.Minute < MinInterval {
+		return fmt.Errorf("interval must be at least %d minutes", int(MinInterval.Minutes()))
 	}
 	if err := store.SetSetting(s.db, settingInterval, strconv.Itoa(minutes)); err != nil {
 		return err

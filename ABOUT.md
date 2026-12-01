@@ -193,6 +193,14 @@ agent is better off looking at them with `get_file_image`. Everything an agent w
 uploads - is indexed right away, so search finds prepared content and whatever
 has been extracted so far.
 
+## Limits of the sync
+
+The schedule runs at least 30 minutes apart - a run takes minutes, little
+changes between two of them, and the courses sit on someone else's server. A
+shorter value is refused, and one left in an older database is lifted to that
+floor. A manual run waits five minutes for the one before it, whoever reaches
+the API, so the button cannot be used to hammer Moodle.
+
 ## The one file every module has
 
 `exam_information.md` in the `own` area, kind `prof_hints`: format, date, allowed

@@ -97,6 +97,8 @@ func fail(err error) error {
 		return fiber.NewError(fiber.StatusNotFound, err.Error())
 	case errors.Is(err, syncsvc.ErrAlreadyRunning):
 		return fiber.NewError(fiber.StatusConflict, err.Error())
+	case errors.Is(err, syncsvc.ErrTooSoon):
+		return fiber.NewError(fiber.StatusTooManyRequests, err.Error())
 	default:
 		return fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
