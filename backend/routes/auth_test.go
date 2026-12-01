@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/template/html/v2"
 
 	"github.com/OfflineBot/noodle/backend/config"
 	"github.com/OfflineBot/noodle/backend/service/content"
@@ -44,11 +43,11 @@ func testApp(t *testing.T) *fiber.App {
 		ReadToken:        "read",
 		WriteToken:       "write",
 		FrontendPassword: "pw",
-		FrontendDir:      "../../frontend",
+		FrontendDir:      t.TempDir(),
 		CORSOrigins:      []string{"http://localhost:5173"},
 	}
 	account := moodle.NewAccount(db, cfg.WriteToken)
-	app := fiber.New(fiber.Config{Views: html.New("../../frontend/views", ".html")})
+	app := fiber.New()
 	Register(app, Deps{
 		Cfg:     cfg,
 		Version: "test",

@@ -17,15 +17,18 @@ type Moodle struct {
 }
 
 type Config struct {
-	Addr             string        `json:"addr"`
-	DataDir          string        `json:"data_dir"`
-	ReadToken        string        `json:"read_token"`
-	WriteToken       string        `json:"write_token"`
-	FrontendPassword string        `json:"frontend_password"`
-	FrontendDir      string        `json:"frontend_dir"`
-	SyncInterval     time.Duration `json:"-"`
-	SyncIntervalMin  int           `json:"sync_interval_minutes"`
-	LogLevel         string        `json:"log_level"`
+	Addr       string `json:"addr"`
+	DataDir    string `json:"data_dir"`
+	ReadToken  string `json:"read_token"`
+	WriteToken string `json:"write_token"`
+	// FrontendPassword is what POST /api/login takes; the token it returns may
+	// read and write.
+	FrontendPassword string `json:"frontend_password"`
+	// FrontendDir is where a built frontend lies, if one is served from here.
+	FrontendDir     string        `json:"frontend_dir"`
+	SyncInterval    time.Duration `json:"-"`
+	SyncIntervalMin int           `json:"sync_interval_minutes"`
+	LogLevel        string        `json:"log_level"`
 	// CORSOrigins are the origins a frontend of its own may call the API from;
 	// empty means same origin only.
 	CORSOrigins []string `json:"cors_origins"`
@@ -36,7 +39,7 @@ func Default() Config {
 	return Config{
 		Addr:            "127.0.0.1:19080",
 		DataDir:         "./data",
-		FrontendDir:     "../frontend",
+		FrontendDir:     "../frontend/dist",
 		SyncIntervalMin: 30,
 		LogLevel:        "info",
 	}

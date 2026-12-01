@@ -195,31 +195,54 @@ func (s *Service) Delete(fileID int) error {
 	return store.DeleteFile(s.db, fileID)
 }
 
-// ReadImage runs OCR on an image on request and stores what it reads, which is
-// the one case where a picture gets searchable text.
-func (s *Service) ReadImage(fileID int) (string, error) {
+// ExtractText pulls the text out of a file on request and keeps it as a
+// markdown file in the ai area, derived from that file: originals stay
+// untouched, and the text becomes part of the structure instead of a hidden
+// row. Pictures go through OCR, everything else through its extractor.
+func (s *Service) ExtractText(fileID int, generatedBy string) (int, string, error) {
 	file, err := store.GetFile(s.db, fileID)
 	if err != nil {
-		return "", err
-	}
-	if !extract.IsImage(file.Mime, file.Filename) {
-		return "", fmt.Errorf("%s is not an image", file.Filename)
+		return 0, "", err
 	}
 	path, err := s.files.Path(file.RelPath)
 	if err != nil {
-		return "", err
+		return 0, "", err
 	}
-	result, err := extract.OCR(path)
+
+	var result extract.Result
+	if extract.IsImage(file.Mime, file.Filename) {
+		result, err = extract.OCR(path)
+	} else {
+		result, err = extract.Text(path, file.Mime, file.Filename)
+	}
 	if err != nil {
-		return "", err
+		return 0, "", fmt.Errorf("extract %s: %w", file.Filename, err)
 	}
 	if strings.TrimSpace(result.Text) == "" {
-		return "", fmt.Errorf("no text found in %s", file.Filename)
+		return 0, "", fmt.Errorf("no text found in %s", file.Filename)
 	}
-	if err := store.SetExtraction(s.db, fileID, result.Text, result.Extractor); err != nil {
-		return "", err
+	if generatedBy == "" {
+		generatedBy = "user"
 	}
-	return result.Text, nil
+
+	title := file.Title
+	if title == "" {
+		title = file.Filename
+	}
+	newID, err := s.WriteMarkdown(Markdown{
+		ModuleID:    file.ModuleID,
+		Area:        areas.AI,
+		Kind:        "extract",
+		Title:       title + " (text)",
+		BodyMD:      result.Text,
+		GeneratedBy: generatedBy,
+		IsAI:        true,
+		SourceFiles: []int{fileID},
+	})
+	if err != nil {
+		return 0, "", err
+	}
+	return newID, result.Text, nil
 }
 
 // UpdateMeta changes the title and kind of a file of a writable area.

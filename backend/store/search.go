@@ -12,7 +12,7 @@ type SearchHit struct {
 	FileID   int    `json:"file_id"`
 	Filename string `json:"filename"`
 	Snippet  string `json:"snippet"`
-	Big      bool   `json:"big,omitempty"`
+	Big      bool   `json:"big"`
 }
 
 // Search runs a full text search over the text of all files, originals and

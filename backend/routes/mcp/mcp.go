@@ -96,12 +96,15 @@ write results back with write_markdown_file or upload_file, passing
 source_file_ids so every prepared file points at the originals it came from.
 Writing the same title again overwrites that file and counts its version up.
 
-Every Moodle file is pulled and nothing is hidden from you, but a file larger
-than max_file_mb (see get_settings) comes with big=true and its size: that text
-is long, so read it only when it is really the file you need. Pictures carry no
-text at all - photographed old exams, scans, diagrams - read those with
-get_file_image and look at them. A subject that has no Moodle course gets a
-module with create_module.
+Originals are kept exactly as Moodle handed them over - a pdf stays a pdf, a
+recording stays a recording - and they carry no text. To read one, call
+extract_text: it pulls the text out, keeps it as a markdown file in the ai area
+derived from that original, and hands it to you. A picture is better looked at
+with get_file_image than read with OCR. So list_files shows what exists, search
+finds what has already been extracted or written, and extract_text opens up an
+original the first time. A file with big=true is above max_file_mb (see
+get_settings), so weigh it before extracting. A subject that has no Moodle course
+gets a module with create_module.
 
 Learning progress is not tracked: keep quizzes and exercise questions as markdown
 files and run the practice in conversation.`

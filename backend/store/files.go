@@ -27,7 +27,7 @@ type File struct {
 	HasText        bool   `json:"has_text"`
 	// Big marks a file above the size limit, as a warning for whoever is about
 	// to read it; it follows the setting, nothing is stored on the row.
-	Big         bool  `json:"big,omitempty"`
+	Big         bool  `json:"big"`
 	SourceFiles []int `json:"source_files,omitempty"`
 }
 

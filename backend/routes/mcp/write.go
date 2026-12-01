@@ -135,6 +135,37 @@ func addWriteTools(server *sdk.Server, d Deps) {
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
+		Name: "extract_text",
+		Description: "Pull the text out of an original - pdf, docx, pptx, a text file, or a " +
+			"picture through OCR - and keep it as a markdown file in the ai area, derived " +
+			"from that original. Originals are stored as they came from Moodle and carry no " +
+			"text until this is called, so this is the way to read one. Writing it again " +
+			"refreshes that file. A recording or an archive has no text to pull.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		FileID      int    `json:"file_id"`
+		GeneratedBy string `json:"generated_by,omitempty" jsonschema:"name of the agent, stored as provenance"`
+	}) (*sdk.CallToolResult, struct {
+		FileID       int    `json:"file_id" jsonschema:"the markdown file that now holds the text"`
+		SourceFileID int    `json:"source_file_id"`
+		Text         string `json:"text"`
+	}, error) {
+		type out = struct {
+			FileID       int    `json:"file_id" jsonschema:"the markdown file that now holds the text"`
+			SourceFileID int    `json:"source_file_id"`
+			Text         string `json:"text"`
+		}
+		generatedBy := in.GeneratedBy
+		if generatedBy == "" {
+			generatedBy = "agent"
+		}
+		newID, text, err := d.Content.ExtractText(in.FileID, generatedBy)
+		if err != nil {
+			return nil, out{}, err
+		}
+		return nil, out{FileID: newID, SourceFileID: in.FileID, Text: text}, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
 		Name:        "create_module",
 		Description: "Add a module by hand, for a subject that has no Moodle course.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {

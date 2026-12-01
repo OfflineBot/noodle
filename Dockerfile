@@ -12,10 +12,11 @@ FROM alpine:3.22
 RUN apk add --no-cache tzdata tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng \
     && adduser -D -u 10001 noodle && mkdir -p /data && chown noodle:noodle /data
 COPY --from=build /out/noodle /app/noodle
+# A built frontend, if one lies in frontend/dist; otherwise this is API only.
 COPY frontend /app/frontend
 ENV DS_ADDR=0.0.0.0:19080 \
     DS_DATA_DIR=/data \
-    DS_FRONTEND_DIR=/app/frontend \
+    DS_FRONTEND_DIR=/app/frontend/dist \
     TZ=Europe/Berlin
 EXPOSE 19080
 VOLUME /data

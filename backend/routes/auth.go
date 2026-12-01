@@ -60,16 +60,3 @@ func tokenAuth(cfg config.Config) fiber.Handler {
 		return fiber.NewError(fiber.StatusForbidden, "token not allowed for this request")
 	}
 }
-
-// sessionAuth protects the frontend with the configured password; the cookie
-// carries the password hash, so no extra secret is needed.
-func sessionAuth(cfg config.Config) fiber.Handler {
-	expected := hash(cfg.FrontendPassword)
-	return func(c *fiber.Ctx) error {
-		got := c.Cookies(sessionCookie)
-		if subtle.ConstantTimeCompare([]byte(got), []byte(sessionToken(expected))) == 1 {
-			return c.Next()
-		}
-		return c.Redirect("/login", fiber.StatusSeeOther)
-	}
-}

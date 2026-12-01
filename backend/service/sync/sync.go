@@ -1,4 +1,7 @@
-// Package sync pulls courses and files from Moodle into the local store.
+// Package sync pulls courses and files from Moodle into the local store. The
+// files are stored exactly as they came - a pdf stays a pdf, a recording stays a
+// recording - and nothing is extracted from them here; that happens on request,
+// in the ai area.
 package sync
 
 import (
@@ -11,7 +14,6 @@ import (
 	"time"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
-	"github.com/OfflineBot/noodle/backend/service/extract"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
 	"github.com/OfflineBot/noodle/backend/service/moodle"
 	"github.com/OfflineBot/noodle/backend/store"
@@ -218,7 +220,6 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			}
 			seen[id] = true
 			stats.Added++
-			s.extract(id, saved.RelPath, rf.Mime, rf.Name)
 		case existing.SHA256 == saved.SHA256 && existing.RelPath == saved.RelPath:
 			// Only the Moodle timestamp moved; the content is unchanged.
 			if err := store.ReplaceFile(s.db, existing.ID, row); err != nil {
@@ -238,7 +239,6 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 				return err
 			}
 			stats.Updated++
-			s.extract(existing.ID, saved.RelPath, rf.Mime, rf.Name)
 		}
 	}
 
@@ -290,14 +290,4 @@ func (s *Service) download(moduleID int, rf moodle.File) (filestore.Saved, error
 func storedName(rf moodle.File) string {
 	sum := sha256.Sum256([]byte(rf.URL))
 	return fmt.Sprintf("%x-%s", sum[:4], rf.Name)
-}
-
-// extract stores the searchable text of a file; unsupported types are skipped.
-func (s *Service) extract(fileID int, relPath, mime, filename string) {
-	path, err := s.files.Path(relPath)
-	if err != nil {
-		slog.Warn("extraction skipped", "file", filename, "err", err)
-		return
-	}
-	extract.Store(s.db, fileID, path, mime, filename)
 }

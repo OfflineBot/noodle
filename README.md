@@ -3,16 +3,24 @@
 Self hosted exam preparation: pull Moodle courses, keep the originals untouched,
 prepare them per module, and expose everything to AI agents.
 
-Go + Fiber + SQLite. Runs on one port (default `19080`), bound to `127.0.0.1`.
+**The backend is an API and nothing else**: REST under `/api`, MCP under `/mcp`.
+The interface lives in `frontend/`, which is empty and the only folder a frontend
+developer touches - see `frontend/README.md` for the contract. A build in
+`frontend/dist` is served by the backend; a frontend running somewhere else talks
+to the API with `DS_CORS_ORIGINS` set.
+
+Go + Fiber + SQLite, one binary, one port (default `19080`), bound to
+`127.0.0.1`.
 
 ## Status
 
-Working: configuration, SQLite schema with migrations, the `MoodleSource`
-interface and its client, the Moodle connection entered in the frontend with a
-step by step connection check, background and manual sync with hash based
-deduplication, text extraction, images as images, the five module areas, the
-overview across modules, full text search, the stored log, REST API, MCP server,
-and the frontend.
+Working and in use: configuration, SQLite schema with migrations, the Moodle
+connection entered through the API with a step by step check, background and
+manual sync with hash based deduplication, originals stored as they came, text
+extraction on request, images as images, the five module areas, the general
+document, full text search, the stored log, the REST API and the MCP server.
+
+Not here: any interface. That is `frontend/`.
 
 ## Structure
 
@@ -31,11 +39,8 @@ backend/
   routes/
     api/                REST endpoints
     mcp/                MCP server and its tools
-    web/                server rendered frontend
   libs/                 local clones of external libs, git ignored
-frontend/
-  views/                Fiber html templates
-  static/               stylesheet and keyboard navigation
+frontend/               empty, for a frontend of its own; dist/ is served
 ```
 
 The Moodle library is an ordinary module dependency
@@ -53,10 +58,11 @@ cp backend/config.example.json backend/config.json   # set the tokens
 cd backend && go run . -config config.json
 ```
 
-Open http://127.0.0.1:19080 and log in with `frontend_password`. Enter the Moodle
-username and password under Settings; the first sync starts right away. **Check**
-on the same card tests the connection step by step and names the step that
-fails.
+`GET http://127.0.0.1:19080/` answers with the API's own name as long as no
+frontend is built. Log in with `POST /api/login` and the configured
+`frontend_password`, then enter the Moodle username and password with
+`PUT /api/moodle`; **Check** (`POST /api/moodle/check`) names the step that
+fails. The first sync starts right after a successful save.
 
 ## Run with Docker and Cloudflare
 
@@ -97,7 +103,7 @@ environment variable:
 |---|---|---|
 | `addr` | `DS_ADDR` | `127.0.0.1:19080` |
 | `data_dir` | `DS_DATA_DIR` | `./data` |
-| `frontend_dir` | `DS_FRONTEND_DIR` | `../frontend` |
+| `frontend_dir` | `DS_FRONTEND_DIR` | `../frontend/dist` (a built frontend, if any) |
 | `read_token` | `DS_READ_TOKEN` | – (required) |
 | `write_token` | `DS_WRITE_TOKEN` | – (required, must differ) |
 | `frontend_password` | `DS_FRONTEND_PASSWORD` | – (required) |
@@ -141,12 +147,6 @@ the sync failed. The settings page also shows the result of the last sync run.
 - Rate limit of 120 requests per minute on `/api`, `/mcp` and `/login`.
 - File access is restricted to the file root; stored names are sanitised.
 
-## Text extraction
-
-Part of preparing a file, never a change to it: text, markdown, html, pdf, docx
-and pptx are read directly. Images are left alone (see below), and a scanned pdf
-without a text layer is not run through OCR either.
-
 ## Modules
 
 Moodle says whether a course is still running: a course with no end date or one
@@ -172,14 +172,17 @@ instructions tell agents to check the size before reading such a file. It stays
 fully usable - readable, searchable, downloadable. The mark follows the setting,
 so changing the limit re-marks everything at once without a sync.
 
-## Images
+## Originals, text and images
 
-An image is kept as an image. Nothing is extracted from it automatically,
-because a model looking at the picture reads it better than OCR does: the file
-page shows it, and over MCP `get_file_image` hands it over as image content, up
-to 8 MB. **Read text** on the file page (`POST /api/files/:id/ocr`) runs
-tesseract when text is wanted after all, for example to make a photographed old
-exam searchable.
+An original is stored exactly as Moodle handed it over - a pdf stays a pdf, a
+recording stays a recording - and it carries no text. `POST /api/files/:id/extract`
+or the MCP tool `extract_text` pulls the text out when it is wanted and keeps it
+as a markdown file in the `ai` area, pointing back at the original: the original
+stays untouched and the text becomes part of the structure instead of a hidden
+row. Pictures go through tesseract there, though an agent is better off looking
+at them with `get_file_image`. Everything an agent writes itself - markdown,
+uploads - is indexed right away, so search finds prepared content and whatever
+has been extracted so far.
 
 ## General information
 
@@ -230,6 +233,7 @@ tools, the write token gets all of them.
 | `search` | read | full text search, `include_archived` reaches the archive |
 | `get_general_info` | read | the markdown that counts for all modules |
 | `get_file_image` | read | a picture as image content |
+| `extract_text` | write | pull the text out of an original into the ai area |
 | `get_settings` | read | sync interval and big file limit |
 | `update_module_description` | write | replace the markdown description |
 | `write_markdown_file` | write | write a summary, flashcard set, exercise, learning path …; same title overwrites |
@@ -263,21 +267,16 @@ stored as markdown files and used in conversation.
 
 ## A frontend of its own
 
-The API is the interface: a frontend can run anywhere, talk to `/api` and never
-touch the pages this binary serves. What it needs:
+Everything the interface needs is in the API, markdown rendering aside - that
+belongs to the frontend. `frontend/README.md` holds the whole contract: logging
+in, the endpoint table, the shape of a module and a file, and the Dockerfile
+stage for bundling a build into the image.
 
-1. `POST /api/login` with `{"password": "…"}` returns `{"token": "…"}`. The same
-   value is set as a cookie, so a frontend served from here needs nothing else.
-2. Every other call carries `Authorization: Bearer <token>`. A session token may
-   read and write; the `read_token` may only read; the `write_token` may do
-   everything and is meant for agents, not for a browser.
-3. `GET /api/session` answers 200 while the token is valid, 401 once it is not.
-4. For a frontend on another origin, list it in `cors_origins` /
-   `DS_CORS_ORIGINS` (comma separated, e.g. `http://localhost:5173`); without
-   that entry the browser refuses the call.
-
-Everything the pages here can do is in the API, markdown rendering aside - that
-belongs to the frontend.
+Short version: `POST /api/login` with the password returns a session token that
+may read and write, every call carries it as `Authorization: Bearer <token>`,
+`GET /api/session` says whether it still holds, and a frontend on another origin
+has to be listed in `cors_origins` / `DS_CORS_ORIGINS`. The read and write tokens
+from the configuration are for agents, not for browsers.
 
 ## REST API
 
@@ -289,16 +288,16 @@ All paths are prefixed with `/api`.
 | GET | `/modules` | all modules with file and content counts |
 | POST | `/modules` | create a module by hand (`{"name": "…", "shortname": "…", "semester": "…"}`) |
 | GET | `/modules/:id` | one module including its markdown description |
-| DELETE | `/modules/:id` | delete a manual module with its files |
+| DELETE | `/modules/:id` | delete a module with its files |
 | PUT | `/modules/:id/description` | replace the description (`{"markdown": "…"}`) |
 | GET | `/modules/:id/files?area=` | files of a module |
 | POST | `/modules/:id/files` | upload into a writable area (multipart: `file`, `area`, `kind`) |
 | POST | `/modules/:id/markdown` | write a markdown file; same title overwrites |
 | GET | `/files/:id` | file metadata including its source originals |
 | GET | `/files/:id/raw` | the file itself |
-| GET | `/files/:id/text` | its text, extracted or markdown |
+| GET | `/files/:id/text` | its text, where it has any |
 | PUT | `/files/:id` | change title and kind |
-| POST | `/files/:id/ocr` | read the text of an image with tesseract |
+| POST | `/files/:id/extract` | pull the text out of a file into the ai area |
 | DELETE | `/files/:id` | delete a file of a writable area |
 | GET | `/search?q=&module=&limit=` | full text search over all file text |
 | GET | `/sync` | running state, current step, last run, interval |

@@ -203,17 +203,18 @@ func (h *Handler) updateFile(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-// readImage runs OCR on an image, the one case where a picture gets text.
-func (h *Handler) readImage(c *fiber.Ctx) error {
+// extractText pulls the text out of a file on request; the result is a markdown
+// file in the ai area, the original stays as it is.
+func (h *Handler) extractText(c *fiber.Ctx) error {
 	fileID, err := id(c)
 	if err != nil {
 		return err
 	}
-	text, err := h.Content.ReadImage(fileID)
+	newID, text, err := h.Content.ExtractText(fileID, "user")
 	if err != nil {
 		return fail(err)
 	}
-	return c.JSON(fiber.Map{"file_id": fileID, "text": text})
+	return c.JSON(fiber.Map{"source_file_id": fileID, "file_id": newID, "text": text})
 }
 
 func (h *Handler) getSettings(c *fiber.Ctx) error {
