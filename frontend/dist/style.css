@@ -187,6 +187,18 @@ aside {
   overflow-wrap: anywhere;
 }
 
+/* The one document that is not a course sits apart from the list of them. */
+#side .item.general {
+  background: var(--surface0);
+  font-weight: 600;
+  margin-bottom: .5rem;
+}
+
+#side .item.general.on {
+  background: color-mix(in srgb, var(--mauve) 22%, var(--surface0));
+  color: var(--mauve);
+}
+
 #side .item:hover {
   background: var(--surface0);
   text-decoration: none;
@@ -539,6 +551,12 @@ ul.hits .title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+ul.hits .where {
+  color: var(--subtext1);
+  flex: none;
+  font-size: 13px;
 }
 
 ul.hits .snippet {

@@ -130,7 +130,9 @@ async function sidebar(page, id) {
     </a>`
 
   side.innerHTML = `
-    <a class="item ${page ? '' : 'on'}" href="#/"><span class="name">General</span></a>
+    <a class="item general ${page ? '' : 'on'}" href="#/">
+      <span class="name">General information</span>
+    </a>
     <div class="group">Courses <span>${open.length}</span></div>
     ${open.map(item).join('')}`
   showSideSync()
@@ -194,46 +196,51 @@ async function home() {
 
 // ---------- search ----------
 
-// Over everything that has text: what was written here, and the originals
-// someone has pulled the text out of.
+// Two kinds of hit: a name one remembers, and a word one read somewhere. Both
+// are shown, apart, because they answer different questions.
 async function search(query) {
-  if (!query) return void (app.innerHTML = `<p class="empty">What are you looking for?</p>`)
-  const [hits, modules] = await Promise.all([
-    api(`/search?q=${encodeURIComponent(query)}&limit=60`),
-    api('/modules'),
-  ])
-  const name = Object.fromEntries(modules.map((m) => [m.id, m.name]))
+  if (!query) {
+    app.innerHTML = `<div class="head"><h1>Search</h1></div>
+      <p class="empty">File names, course names, and the text of everything that has text.</p>`
+    return
+  }
+  const hits = await api(`/search?q=${encodeURIComponent(query)}&limit=60`)
+  const names = hits.filter((h) => h.match === 'name')
+  const texts = hits.filter((h) => h.match === 'text')
+
   app.innerHTML = `
     <div class="head">
-      <h1>${hits.length} hits</h1>
+      <h1>${hits.length} ${hits.length === 1 ? 'hit' : 'hits'}</h1>
       <span class="muted small">${esc(query)}</span>
     </div>
     ${hits.length ? '' : `<p class="empty">Nothing found.
-      <span class="muted small">An original carries no text until someone pulls it out.</span></p>`}`
+      <span class="muted small">Searched the names and the text that exists. An original
+      carries no text until it is pulled out.</span></p>`}`
 
-  const groups = new Map()
-  for (const h of hits) {
-    if (!groups.has(h.module_id)) groups.set(h.module_id, [])
-    groups.get(h.module_id).push(h)
-  }
-  for (const [id, list] of groups) {
+  const section = (title, list) => {
+    if (!list.length) return
     const card = document.createElement('div')
     card.className = 'card'
-    card.innerHTML = `
-      <h2><a href="#/k/${id}">${esc(short(name[id] || 'Course ' + id))}</a>
-        <span class="muted small">${list.length}</span></h2>
+    card.innerHTML = `<h2>${title} <span class="muted small">${list.length}</span></h2>
       <ul class="hits">${list.map((h) => `
         <li data-file="${h.file_id}">
           ${typeTag({ filename: h.filename })}
-          <span class="title">${esc(h.filename)}</span>
+          <span class="title">${esc(h.title || h.filename)}</span>
+          <a class="where" href="#/k/${h.module_id}">${esc(short(h.module))}</a>
           <span class="badge">${esc(h.area)}</span>
           ${h.big ? '<span class="badge big">big</span>' : ''}
-          <span class="snippet muted small">${esc(h.snippet)}</span>
+          ${h.snippet ? `<span class="snippet muted small">${esc(h.snippet)}</span>` : ''}
         </li>`).join('')}</ul>`
     app.append(card)
   }
+  section('Files', names)
+  section('In the text', texts)
+
   for (const li of app.querySelectorAll('.hits li')) {
-    li.onclick = async () => openFile(await api(`/files/${li.dataset.file}`))
+    li.onclick = async (e) => {
+      if (e.target.closest('.where')) return
+      openFile(await api(`/files/${li.dataset.file}`))
+    }
   }
 }
 
