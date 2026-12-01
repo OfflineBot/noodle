@@ -44,14 +44,14 @@ func addReadTools(server *sdk.Server, d Deps) {
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
-		Name: "get_overview",
-		Description: "Read the overview: one markdown document across all modules, for what " +
-			"holds for the whole exam phase - dates, priorities, how the user wants to work. " +
-			"Read this first.",
+		Name: "get_general_info",
+		Description: "Read the general information: one markdown document that counts for " +
+			"every module - exam phase, dates, priorities, how the user wants to work. Read " +
+			"this first.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
 		Markdown string `json:"markdown"`
 	}, error) {
-		body, err := store.Overview(d.DB)
+		body, err := store.GeneralInfo(d.DB)
 		return nil, struct {
 			Markdown string `json:"markdown"`
 		}{Markdown: body}, err

@@ -29,13 +29,16 @@ type Handler struct {
 func Register(r fiber.Router, h *Handler) {
 	r.Get("/areas", h.listAreas)
 
-	r.Get("/overview", h.getOverview)
-	r.Put("/overview", h.putOverview)
+	r.Get("/session", func(c *fiber.Ctx) error { return c.JSON(fiber.Map{"ok": true}) })
+
+	r.Get("/general", h.getGeneral)
+	r.Put("/general", h.putGeneral)
 	r.Get("/logs", h.listLogs)
 
 	r.Get("/modules", h.listModules)
 	r.Post("/modules", h.createModule)
 	r.Get("/modules/:id", h.getModule)
+	r.Get("/modules/:id/areas", h.listModuleAreas)
 	r.Delete("/modules/:id", h.deleteModule)
 	r.Put("/modules/:id/description", h.putDescription)
 
@@ -45,6 +48,8 @@ func Register(r fiber.Router, h *Handler) {
 	r.Get("/files/:id", h.getFile)
 	r.Get("/files/:id/raw", h.rawFile)
 	r.Get("/files/:id/text", h.fileText)
+	r.Get("/files/:id/body", h.getFileBody)
+	r.Put("/files/:id/body", h.putFileBody)
 	r.Put("/files/:id", h.updateFile)
 	r.Post("/files/:id/ocr", h.readImage)
 	r.Delete("/files/:id", h.deleteFile)

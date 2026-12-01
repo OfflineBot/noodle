@@ -103,6 +103,7 @@ environment variable:
 | `frontend_password` | `DS_FRONTEND_PASSWORD` | – (required) |
 | `sync_interval_minutes` | `DS_SYNC_INTERVAL_MINUTES` | `30` |
 | `log_level` | `DS_LOG_LEVEL` | `info` |
+| `cors_origins` | `DS_CORS_ORIGINS` | – (origins a frontend of its own may call from) |
 | – | `TZ` | `Europe/Berlin` (times on the pages) |
 | `moodle.base_url` | `DS_MOODLE_BASE_URL` | – (only prefills the settings form) |
 
@@ -131,10 +132,11 @@ the sync failed. The settings page also shows the result of the last sync run.
 
 ## Security
 
-- No user accounts: one read token, one write token, one frontend password.
-- The REST API needs `Authorization: Bearer <token>`: `GET`/`HEAD` accept the read
-  token, every other method needs the write token. On MCP the token decides which
-  tools exist for the session.
+- No user accounts: one read token, one write token, one frontend password. The
+  password logs in and the session token it returns may read and write.
+- The REST API needs `Authorization: Bearer <token>` or a session cookie:
+  `GET`/`HEAD` accept the read token, every other method needs the write token or
+  a session. On MCP the token decides which tools exist for the session.
 - Tokens and the password are compared as SHA-256 hashes in constant time.
 - Rate limit of 120 requests per minute on `/api`, `/mcp` and `/login`.
 - File access is restricted to the file root; stored names are sanitised.
@@ -179,11 +181,12 @@ to 8 MB. **Read text** on the file page (`POST /api/files/:id/ocr`) runs
 tesseract when text is wanted after all, for example to make a photographed old
 exam searchable.
 
-## Overview
+## General information
 
-One markdown document across all modules - exam phase, priorities, how to work -
-on `/overview` in the frontend, `GET`/`PUT /api/overview`, and `get_overview` /
-`set_overview` over MCP, where the instructions point agents at it first.
+One markdown document that counts for every module - exam phase, dates,
+priorities, how to work - on `/general`, `GET`/`PUT /api/general`, and
+`get_general_info` / `set_general_info` over MCP, where the instructions point
+agents at it first.
 
 ## Log
 
@@ -225,13 +228,13 @@ tools, the write token gets all of them.
 | `get_file` | read | one file's metadata and its source originals |
 | `get_file_text` | read | the text of a file; an archived one needs `include_archived` |
 | `search` | read | full text search, `include_archived` reaches the archive |
-| `get_overview` | read | the markdown across all modules |
+| `get_general_info` | read | the markdown that counts for all modules |
 | `get_file_image` | read | a picture as image content |
 | `get_settings` | read | sync interval and big file limit |
 | `update_module_description` | write | replace the markdown description |
 | `write_markdown_file` | write | write a summary, flashcard set, exercise, learning path …; same title overwrites |
 | `upload_file` | write | upload any other file, base64, up to 10 MB |
-| `set_overview` | write | replace the markdown across all modules |
+| `set_general_info` | write | replace that markdown |
 | `update_file` | write | title, kind and source originals |
 | `delete_file` | write | delete a file of a writable area |
 | `create_module` | write | add a module for a subject without a Moodle course |
@@ -257,6 +260,24 @@ login page.
 
 Learning progress is deliberately not tracked; quizzes and exercise questions are
 stored as markdown files and used in conversation.
+
+## A frontend of its own
+
+The API is the interface: a frontend can run anywhere, talk to `/api` and never
+touch the pages this binary serves. What it needs:
+
+1. `POST /api/login` with `{"password": "…"}` returns `{"token": "…"}`. The same
+   value is set as a cookie, so a frontend served from here needs nothing else.
+2. Every other call carries `Authorization: Bearer <token>`. A session token may
+   read and write; the `read_token` may only read; the `write_token` may do
+   everything and is meant for agents, not for a browser.
+3. `GET /api/session` answers 200 while the token is valid, 401 once it is not.
+4. For a frontend on another origin, list it in `cors_origins` /
+   `DS_CORS_ORIGINS` (comma separated, e.g. `http://localhost:5173`); without
+   that entry the browser refuses the call.
+
+Everything the pages here can do is in the API, markdown rendering aside - that
+belongs to the frontend.
 
 ## REST API
 
@@ -284,8 +305,8 @@ All paths are prefixed with `/api`.
 | POST | `/sync` | start a sync in the background (202, or 409 while one runs) |
 | GET | `/settings` | sync interval and big file limit |
 | PUT | `/settings` | change them (`{"sync_interval_minutes": 30, "max_file_mb": 50}`) |
-| GET | `/overview` | the markdown across all modules |
-| PUT | `/overview` | replace it (`{"markdown": "…"}`) |
+| GET | `/general` | the markdown that counts for all modules |
+| PUT | `/general` | replace it (`{"markdown": "…"}`) |
 | GET | `/logs?limit=` | the stored log, newest first |
 | POST | `/sync/error/dismiss` | hide the message of the last failed run |
 | GET | `/moodle` | connection status: base url, username, connected — never the password |
@@ -305,7 +326,7 @@ SQLite, migrations in `backend/store/migrations`, applied at startup.
 | `file_sources` | which originals a prepared file was derived from |
 | `moodle_account` | base url, username, encrypted password, Moodle token |
 | `sync_runs` | history of sync runs with counts and errors |
-| `settings` | runtime settings: sync interval, big file limit, the overview document |
+| `settings` | runtime settings: sync interval, big file limit, the general document |
 | `logs` | the stored application log |
 | `search_index` | FTS5 index, kept by triggers |
 

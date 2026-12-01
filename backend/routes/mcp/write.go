@@ -21,13 +21,13 @@ type okOutput struct {
 
 func addWriteTools(server *sdk.Server, d Deps) {
 	sdk.AddTool(server, &sdk.Tool{
-		Name: "set_overview",
-		Description: "Replace the overview across all modules. Read it first and keep what " +
-			"the user wrote there.",
+		Name: "set_general_info",
+		Description: "Replace the general information that counts for every module. Read it " +
+			"first and keep what the user wrote there.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		Markdown string `json:"markdown"`
 	}) (*sdk.CallToolResult, okOutput, error) {
-		err := store.SetOverview(d.DB, in.Markdown)
+		err := store.SetGeneralInfo(d.DB, in.Markdown)
 		return nil, okOutput{OK: err == nil}, err
 	})
 

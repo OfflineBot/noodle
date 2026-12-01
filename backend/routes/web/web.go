@@ -32,8 +32,8 @@ type Handler struct {
 func Register(r fiber.Router, h *Handler) {
 	r.Get("/", h.index)
 	r.Get("/search", h.search)
-	r.Get("/overview", h.overview)
-	r.Post("/overview", h.saveOverview)
+	r.Get("/general", h.general)
+	r.Post("/general", h.saveGeneral)
 
 	r.Get("/settings", h.settings)
 	r.Post("/settings/sync", h.saveSyncSettings)

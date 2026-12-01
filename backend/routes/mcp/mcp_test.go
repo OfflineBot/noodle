@@ -226,17 +226,17 @@ func TestModuleAndFileWritesThroughMCP(t *testing.T) {
 		t.Fatalf("get_file_text = %v", text)
 	}
 
-	// The overview belongs to no module and is read and written like this.
+	// The general information belongs to no module and is read and written here.
 	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":
-		{"name":"set_overview","arguments":{"markdown":"# Plan\nAnalysis first"}}}`)
+		{"name":"set_general_info","arguments":{"markdown":"# Plan\nAnalysis first"}}}`)
 	if response["result"].(map[string]any)["isError"] == true {
 		t.Fatalf("set_overview failed: %v", response["result"])
 	}
 	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":
-		{"name":"get_overview","arguments":{}}}`)
-	overview := response["result"].(map[string]any)["structuredContent"].(map[string]any)
-	if !strings.Contains(overview["markdown"].(string), "Analysis first") {
-		t.Fatalf("get_overview = %v", overview)
+		{"name":"get_general_info","arguments":{}}}`)
+	general := response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if !strings.Contains(general["markdown"].(string), "Analysis first") {
+		t.Fatalf("get_general_info = %v", general)
 	}
 
 	// Every module can go again, Moodle modules included.

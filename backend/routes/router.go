@@ -4,10 +4,12 @@ package routes
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/adaptor"
+	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/limiter"
 
 	"github.com/OfflineBot/noodle/backend/config"
@@ -37,8 +39,18 @@ func Register(app *fiber.App, d Deps) {
 
 	rateLimit := limiter.New(limiter.Config{Max: 120, Expiration: time.Minute})
 
+	// A frontend of its own runs on another origin and sends its session token.
+	if len(d.Cfg.CORSOrigins) > 0 {
+		app.Use("/api", cors.New(cors.Config{
+			AllowOrigins:     strings.Join(d.Cfg.CORSOrigins, ","),
+			AllowHeaders:     "Authorization,Content-Type",
+			AllowMethods:     "GET,POST,PUT,DELETE,OPTIONS",
+			AllowCredentials: true,
+		}))
+	}
+
 	app.Use("/login", rateLimit)
-	registerLogin(app, d.Cfg)
+	registerLogin(app, d.Cfg, rateLimit)
 
 	apiGroup := app.Group("/api", rateLimit, tokenAuth(d.Cfg))
 	api.Register(apiGroup, &api.Handler{

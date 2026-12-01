@@ -96,6 +96,37 @@ func (s *Service) WriteMarkdown(in Markdown) (int, error) {
 	return fileID, nil
 }
 
+// SaveMarkdown overwrites the body of a markdown file and may rename it; a new
+// title means a new file name, so the file under the old name is removed.
+func (s *Service) SaveMarkdown(fileID int, title, body string) (int, error) {
+	file, err := store.GetFile(s.db, fileID)
+	if err != nil {
+		return 0, err
+	}
+	if strings.TrimSpace(title) == "" {
+		title = file.Title
+	}
+	newID, err := s.WriteMarkdown(Markdown{
+		ModuleID:    file.ModuleID,
+		Area:        file.Area,
+		Kind:        file.Kind,
+		Title:       title,
+		BodyMD:      body,
+		GeneratedBy: file.GeneratedBy,
+		IsAI:        file.IsAI,
+		SourceFiles: file.SourceFiles,
+	})
+	if err != nil {
+		return 0, err
+	}
+	if newID != fileID {
+		if err := s.Delete(fileID); err != nil {
+			return 0, err
+		}
+	}
+	return newID, nil
+}
+
 // Upload stores a file in a writable area and extracts its text.
 func (s *Service) Upload(moduleID int, areaKey, kind, filename, mime string, r io.Reader) (int, error) {
 	area, err := s.check(moduleID, areaKey, kind)
