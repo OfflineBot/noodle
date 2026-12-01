@@ -17,6 +17,8 @@ func TestTemplatesRender(t *testing.T) {
 	engine := html.New("../../../frontend/views", ".html")
 	engine.AddFunc("md", Markdown)
 	engine.AddFunc("size", Size)
+	engine.AddFunc("when", When)
+	engine.AddFunc("mark", Mark)
 	if err := engine.Load(); err != nil {
 		t.Fatal(err)
 	}
@@ -31,9 +33,14 @@ func TestTemplatesRender(t *testing.T) {
 	past.ID = 2
 	past.Name = "Analysis 1"
 	past.Active = false
-	archived := store.File{ID: 8, ModuleID: 1, Area: "original", Filename: "vorlesung.mp4",
-		DocType: "other", Size: 900 << 20, Version: 1, Archived: true, HasText: true,
-		ArchivedReason: "larger than 50 MB"}
+	bigFile := store.File{ID: 8, ModuleID: 1, Area: "original", Filename: "vorlesung.mp4",
+		DocType: "other", Size: 900 << 20, Version: 1, Big: true}
+	image := store.File{ID: 9, ModuleID: 1, Area: "own", Kind: "old_exam", Filename: "klausur.jpg",
+		DocType: "image", Size: 1 << 20, Version: 1}
+	logEntries := []store.LogEntry{
+		{ID: 2, At: "2026-11-30 10:00:00", Level: "info", Message: "sync finished", Detail: "added=2"},
+		{ID: 1, At: "2026-11-30 09:00:00", Level: "error", Message: "sync failed", Detail: "err=timeout"},
+	}
 	file := store.File{ID: 7, ModuleID: 1, Area: "ai", Kind: "summary", Filename: "overview.md",
 		Title: "Overview", DocType: "markdown", Size: 2048, Version: 2, IsAI: true,
 		GeneratedBy: "agent", HasText: true}
@@ -62,16 +69,18 @@ func TestTemplatesRender(t *testing.T) {
 		{name: "search", layout: true, data: merge(shell(idle), map[string]any{
 			"Query": "dea",
 			"Hits": []store.SearchHit{
-				{ModuleID: 1, Area: "ai", FileID: 7, Filename: "overview.md", Snippet: "…"},
-				{ModuleID: 1, Area: "original", FileID: 8, Filename: "vorlesung.mp4", Snippet: "…", Archived: true},
+				{ModuleID: 1, Area: "ai", FileID: 7, Filename: "overview.md", Snippet: "dea in text"},
+				{ModuleID: 1, Area: "original", FileID: 8, Filename: "vorlesung.mp4", Snippet: "…", Big: true},
 			},
-			"Archive": true,
+			"Groups": []hitGroup{{Module: module, Hits: []store.SearchHit{
+				{ModuleID: 1, Area: "ai", FileID: 7, Filename: "overview.md", Snippet: "dea in <text>"},
+			}}},
 		})},
 		{name: "settings", layout: true, data: merge(shell(idle), map[string]any{
 			"Moodle": moodle.Status{Configured: true, BaseURL: "https://moodle.example.de",
-				Username: "s12345", Connected: true, LastError: "", UpdatedAt: "2026-11-30 10:00:00"},
-			"Username":      "s12345",
+				Connected: true, LastError: "", UpdatedAt: "2026-11-30 10:00:00"},
 			"MaxFileMB":     50,
+			"Logs":          logEntries,
 			"Intervals":     intervalOptions(30),
 			"MoodleBaseURL": "https://moodle.example.de",
 			"Saved":         true,
@@ -83,8 +92,8 @@ func TestTemplatesRender(t *testing.T) {
 		})},
 		{name: "settings", layout: true, data: merge(shell(idle), map[string]any{
 			"Moodle":        moodle.Status{},
-			"Username":      "",
 			"MaxFileMB":     0,
+			"Logs":          []store.LogEntry{},
 			"Intervals":     intervalOptions(45),
 			"MoodleBaseURL": "",
 			"Saved":         false,
@@ -92,21 +101,33 @@ func TestTemplatesRender(t *testing.T) {
 		})},
 		{name: "module", layout: true, data: merge(shell(idle), map[string]any{
 			"Module": module, "Description": Markdown(module.DescriptionMD),
-			"Tabs": tabs, "Area": tabs[0], "Files": []store.File{file},
-			"Archived": []store.File{archived}, "Edit": false,
+			"Tabs": tabs, "Area": tabs[0], "Files": []store.File{file, image},
+			"Big": []store.File{bigFile}, "Edit": false,
 		})},
 		{name: "module", layout: true, data: merge(shell(idle), map[string]any{
 			"Module": past, "Description": Markdown(""),
-			"Tabs": tabs, "Area": tabs[0], "Files": []store.File{}, "Archived": []store.File{},
+			"Tabs": tabs, "Area": tabs[0], "Files": []store.File{}, "Big": []store.File{},
 			"Edit": false,
 		})},
 		{name: "module", layout: true, data: merge(shell(idle), map[string]any{
 			"Module": manual, "Description": Markdown(module.DescriptionMD),
 			"Tabs": tabs, "Area": tabs[1], "Files": []store.File{file},
-			"Archived": []store.File{}, "Edit": true,
+			"Big": []store.File{}, "Edit": true,
 		})},
 		{name: "filetext", layout: true, data: merge(shell(idle), map[string]any{
 			"File": file, "Text": "## Topics", "Rendered": Markdown("## Topics"), "IsMarkdown": true,
+		})},
+		{name: "filetext", layout: true, data: merge(shell(idle), map[string]any{
+			"File": image, "Text": "", "IsImage": true,
+		})},
+		{name: "filetext", layout: true, data: merge(shell(idle), map[string]any{
+			"File": bigFile, "Text": "", "IsMarkdown": false,
+		})},
+		{name: "overview", layout: true, data: merge(shell(idle), map[string]any{
+			"Body": "# Plan", "Rendered": Markdown("# Plan"), "Edit": false,
+		})},
+		{name: "overview", layout: true, data: merge(shell(idle), map[string]any{
+			"Body": "", "Rendered": Markdown(""), "Edit": true,
 		})},
 		{name: "fileedit", layout: true, data: merge(shell(idle), map[string]any{
 			"File": file, "Body": "## Topics", "Rendered": Markdown("## Topics"),

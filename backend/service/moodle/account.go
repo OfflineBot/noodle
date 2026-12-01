@@ -42,11 +42,11 @@ func NewAccount(db *sql.DB, secret string) *Account {
 	}
 }
 
-// Status is what the frontend and the API may see: never the password.
+// Status is what the frontend and the API may see: whether a connection exists
+// and where it points, never who it belongs to and never the password.
 type Status struct {
 	Configured bool   `json:"configured"`
 	BaseURL    string `json:"base_url"`
-	Username   string `json:"username"`
 	Connected  bool   `json:"connected"`
 	LastError  string `json:"last_error,omitempty"`
 	UpdatedAt  string `json:"updated_at,omitempty"`
@@ -63,7 +63,6 @@ func (a *Account) Status() (Status, error) {
 	return Status{
 		Configured: true,
 		BaseURL:    account.BaseURL,
-		Username:   account.Username,
 		Connected:  account.Token != "",
 		LastError:  account.LastError,
 		UpdatedAt:  account.UpdatedAt,

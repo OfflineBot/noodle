@@ -9,13 +9,13 @@ import (
 
 const (
 	settingMaxFileMB = "max_file_mb"
-	// defaultMaxFileMB keeps lecture recordings out of the way while every slide
-	// deck and script still comes down.
+	// defaultMaxFileMB is the size from which a file counts as big; the same
+	// default is built into the file queries in the store.
 	defaultMaxFileMB = 50
 )
 
-// MaxFileMB is the size from which a new original is archived instead of
-// downloaded. Zero means no limit.
+// MaxFileMB is the size from which a file is marked as big, so whoever reads it
+// knows what it is about to pull in. Zero turns the mark off.
 func (s *Service) MaxFileMB() int {
 	value, err := store.GetSetting(s.db, settingMaxFileMB)
 	if err != nil {

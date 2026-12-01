@@ -26,8 +26,8 @@ type Module struct {
 
 const moduleColumns = `m.id, m.course_id, m.source, m.name, m.shortname, m.semester, m.active,
 	m.description_md, m.updated_at,
-	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area = 'original' AND f.archived = 0),
-	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area != 'original' AND f.archived = 0)`
+	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area = 'original'),
+	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area != 'original')`
 
 func scanModule(row interface{ Scan(...any) error }) (Module, error) {
 	var m Module
@@ -129,12 +129,11 @@ func UpdateModuleDescription(db *sql.DB, id int, markdown string) error {
 	return nil
 }
 
-// AreaCounts reports how many files each area of a module holds, archived ones
-// left out.
+// AreaCounts reports how many files each area of a module holds.
 func AreaCounts(db *sql.DB, moduleID int) (map[string]int, error) {
 	counts := map[string]int{}
 	rows, err := db.Query(`SELECT area, count(*) FROM files
-		WHERE module_id = ? AND archived = 0 GROUP BY area`, moduleID)
+		WHERE module_id = ? GROUP BY area`, moduleID)
 	if err != nil {
 		return nil, fmt.Errorf("area counts: %w", err)
 	}

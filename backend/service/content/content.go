@@ -21,16 +21,11 @@ import (
 type Service struct {
 	db    *sql.DB
 	files *filestore.Store
-	// fetch downloads an original whose bytes are not on disk yet; the sync
-	// service provides it.
-	fetch func(fileID int) error
 }
 
 func New(db *sql.DB, files *filestore.Store) *Service {
 	return &Service{db: db, files: files}
 }
-
-func (s *Service) SetFetcher(fetch func(fileID int) error) { s.fetch = fetch }
 
 type Markdown struct {
 	ModuleID    int
@@ -169,38 +164,31 @@ func (s *Service) Delete(fileID int) error {
 	return store.DeleteFile(s.db, fileID)
 }
 
-// SetArchived marks a file as not worth spending agent context on, or brings it
-// back. The file keeps its content and its text, so the user can still open and
-// search it on purpose; it only drops out of the listings, the plain search and
-// everything MCP hands an agent by itself.
-func (s *Service) SetArchived(fileID int, archived bool, reason string) error {
+// ReadImage runs OCR on an image on request and stores what it reads, which is
+// the one case where a picture gets searchable text.
+func (s *Service) ReadImage(fileID int) (string, error) {
 	file, err := store.GetFile(s.db, fileID)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if archived {
-		if reason == "" {
-			reason = "marked by hand"
-		}
-		return store.SetArchived(s.db, fileID, true, reason)
+	if !extract.IsImage(file.Mime, file.Filename) {
+		return "", fmt.Errorf("%s is not an image", file.Filename)
 	}
-
-	if err := store.SetArchived(s.db, fileID, false, ""); err != nil {
-		return err
+	path, err := s.files.Path(file.RelPath)
+	if err != nil {
+		return "", err
 	}
-	// Originals of an earlier release were archived without being downloaded.
-	if !file.Stored() {
-		if s.fetch == nil {
-			return fmt.Errorf("file %d has no content yet and cannot be fetched", fileID)
-		}
-		return s.fetch(fileID)
+	result, err := extract.OCR(path)
+	if err != nil {
+		return "", err
 	}
-	if !file.HasText {
-		if path, err := s.files.Path(file.RelPath); err == nil {
-			extract.Store(s.db, fileID, path, file.Mime, file.Filename)
-		}
+	if strings.TrimSpace(result.Text) == "" {
+		return "", fmt.Errorf("no text found in %s", file.Filename)
 	}
-	return nil
+	if err := store.SetExtraction(s.db, fileID, result.Text, result.Extractor); err != nil {
+		return "", err
+	}
+	return result.Text, nil
 }
 
 // UpdateMeta changes the title and kind of a file of a writable area.

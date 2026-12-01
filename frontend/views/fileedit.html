@@ -1,16 +1,15 @@
-<header class="top">
-    <h1>{{if .File.Title}}{{.File.Title}}{{else}}{{.File.Filename}}{{end}}</h1>
-    <div class="row">
-        <span class="muted">{{.File.Area}}{{if .File.Kind}} · {{.File.Kind}}{{end}} · v{{.File.Version}}</span>
-        <a href="/modules/{{.File.ModuleID}}?area={{.File.Area}}">Cancel</a>
-    </div>
-</header>
-
-<form method="post" action="/files/{{.File.ID}}" class="split">
-    <div>
-        <input name="title" value="{{.File.Title}}" placeholder="Title" required>
+<form method="post" action="/files/{{.File.ID}}">
+    <header class="top">
+        <input name="title" value="{{.File.Title}}" placeholder="Title" required
+               style="font-size:17px;font-weight:600;min-width:20rem">
+        <div class="row">
+            <span class="muted">{{.File.Area}}{{if .File.Kind}} · {{.File.Kind}}{{end}} · v{{.File.Version}}</span>
+            <a class="ghost-link" href="/modules/{{.File.ModuleID}}?area={{.File.Area}}">Cancel</a>
+            <button>Save</button>
+        </div>
+    </header>
+    <div class="split">
         <textarea name="body" data-preview autofocus>{{.Body}}</textarea>
-        <button>Save</button>
+        <div class="card prose sticky-pane" data-preview-target>{{.Rendered}}</div>
     </div>
-    <div class="card prose" data-preview-target>{{.Rendered}}</div>
 </form>

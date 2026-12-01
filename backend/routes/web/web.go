@@ -4,6 +4,8 @@ package web
 import (
 	"database/sql"
 	"errors"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -30,6 +32,8 @@ type Handler struct {
 func Register(r fiber.Router, h *Handler) {
 	r.Get("/", h.index)
 	r.Get("/search", h.search)
+	r.Get("/overview", h.overview)
+	r.Post("/overview", h.saveOverview)
 
 	r.Get("/settings", h.settings)
 	r.Post("/settings/sync", h.saveSyncSettings)
@@ -39,6 +43,7 @@ func Register(r fiber.Router, h *Handler) {
 
 	r.Get("/sync/status", h.syncStatus)
 	r.Post("/sync", h.runSync)
+	r.Post("/sync/error/dismiss", h.dismissSyncError)
 	r.Post("/preview", h.preview)
 
 	r.Post("/modules", h.createModule)
@@ -52,7 +57,7 @@ func Register(r fiber.Router, h *Handler) {
 	r.Get("/files/:id/text", h.fileText)
 	r.Get("/files/:id/edit", h.editFile)
 	r.Post("/files/:id", h.saveFile)
-	r.Post("/files/:id/archive", h.archiveFile)
+	r.Post("/files/:id/ocr", h.readImage)
 	r.Post("/files/:id/delete", h.deleteFile)
 }
 
@@ -71,11 +76,31 @@ func fail(err error) error {
 	return fiber.NewError(fiber.StatusBadRequest, err.Error())
 }
 
-// back returns to the page the form was submitted from.
+// back returns to the page the form was submitted from: the field a form sets,
+// otherwise the page it was sent from, otherwise the fallback.
 func back(c *fiber.Ctx, fallback string) error {
 	target := c.FormValue("return_to")
+	if target == "" {
+		target = refererPath(c)
+	}
 	if target == "" {
 		target = fallback
 	}
 	return c.Redirect(target, fiber.StatusSeeOther)
+}
+
+// refererPath keeps only the path of our own referer, so a redirect can never
+// be steered somewhere else.
+func refererPath(c *fiber.Ctx) string {
+	referer, err := url.Parse(c.Get(fiber.HeaderReferer))
+	if err != nil || referer.Path == "" || !strings.HasPrefix(referer.Path, "/") {
+		return ""
+	}
+	if referer.Host != "" && referer.Host != string(c.Request().Host()) {
+		return ""
+	}
+	if referer.RawQuery != "" {
+		return referer.Path + "?" + referer.RawQuery
+	}
+	return referer.Path
 }

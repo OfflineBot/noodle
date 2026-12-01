@@ -10,6 +10,14 @@ document.addEventListener('keydown', (event) => {
     }
     if (typing) return;
 
+    if (event.key === 'f') {
+        const filter = document.querySelector('[data-filter]');
+        if (filter) {
+            event.preventDefault();
+            filter.focus();
+            return;
+        }
+    }
     if (event.key >= '1' && event.key <= '9') {
         const tab = document.querySelectorAll('[data-tab]')[Number(event.key) - 1];
         if (tab) location.href = tab.href;
@@ -21,6 +29,17 @@ document.addEventListener('keydown', (event) => {
         target.click();
     }
 });
+
+// Filtering a long file list happens in the page, no round trip.
+const filter = document.querySelector('[data-filter]');
+if (filter) {
+    filter.addEventListener('input', () => {
+        const needle = filter.value.trim().toLowerCase();
+        document.querySelectorAll('[data-rows] tr').forEach((row) => {
+            row.hidden = needle !== '' && !row.textContent.toLowerCase().includes(needle);
+        });
+    });
+}
 
 // A chip applies at once: one click instead of click plus save.
 document.querySelectorAll('[data-submit]').forEach((input) => {

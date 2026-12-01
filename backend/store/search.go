@@ -12,13 +12,12 @@ type SearchHit struct {
 	FileID   int    `json:"file_id"`
 	Filename string `json:"filename"`
 	Snippet  string `json:"snippet"`
-	Archived bool   `json:"archived"`
+	Big      bool   `json:"big,omitempty"`
 }
 
 // Search runs a full text search over the text of all files, originals and
-// prepared ones alike. moduleID 0 searches all modules; archived files stay out
-// unless includeArchived asks for them.
-func Search(db *sql.DB, query string, moduleID, limit int, includeArchived bool) ([]SearchHit, error) {
+// prepared ones alike. moduleID 0 searches all modules.
+func Search(db *sql.DB, query string, moduleID, limit int) ([]SearchHit, error) {
 	match := ftsQuery(query)
 	if match == "" {
 		return nil, nil
@@ -27,14 +26,13 @@ func Search(db *sql.DB, query string, moduleID, limit int, includeArchived bool)
 		limit = 25
 	}
 
+	// The join also keeps rows of deleted files out of the result.
 	sqlText := `SELECT i.module_id, i.area, i.ref_id, i.title,
-			snippet(search_index, 1, '', '', ' … ', 12), f.archived
+			snippet(search_index, 1, '', '', ' … ', 12),
+			(` + bigFile + ` > 0 AND f.size > ` + bigFile + `)
 		FROM search_index i JOIN files f ON f.id = i.ref_id
 		WHERE search_index MATCH ?`
 	args := []any{match}
-	if !includeArchived {
-		sqlText += ` AND f.archived = 0`
-	}
 	if moduleID != 0 {
 		sqlText += ` AND i.module_id = ?`
 		args = append(args, moduleID)
@@ -51,7 +49,7 @@ func Search(db *sql.DB, query string, moduleID, limit int, includeArchived bool)
 	var hits []SearchHit
 	for rows.Next() {
 		var h SearchHit
-		if err := rows.Scan(&h.ModuleID, &h.Area, &h.FileID, &h.Filename, &h.Snippet, &h.Archived); err != nil {
+		if err := rows.Scan(&h.ModuleID, &h.Area, &h.FileID, &h.Filename, &h.Snippet, &h.Big); err != nil {
 			return nil, fmt.Errorf("scan search hit: %w", err)
 		}
 		hits = append(hits, h)

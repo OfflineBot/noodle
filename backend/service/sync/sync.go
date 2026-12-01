@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
 	"github.com/OfflineBot/noodle/backend/service/extract"
@@ -41,14 +42,14 @@ type Service struct {
 	mu      sync.Mutex
 	running bool
 	step    string
+	nextRun time.Time
 	wake    chan struct{}
 }
 
 type Stats struct {
-	Added    int
-	Updated  int
-	Deleted  int
-	Archived int
+	Added   int
+	Updated int
+	Deleted int
 }
 
 func New(db *sql.DB, src moodle.Source, files *filestore.Store) *Service {
@@ -102,9 +103,8 @@ func (s *Service) Start(trigger string) error {
 	}
 	go func() {
 		defer s.release()
-		if _, err := s.run(trigger); err != nil {
-			slog.Error("sync failed", "trigger", trigger, "err", err)
-		}
+		// run reports the failure itself, here it would only be logged twice.
+		s.run(trigger)
 	}()
 	return nil
 }
@@ -165,8 +165,6 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 	if err != nil {
 		return fmt.Errorf("list files of course %d: %w", course.ID, err)
 	}
-	limit := int64(s.MaxFileMB()) * 1024 * 1024
-
 	known, err := store.ListMoodleFiles(s.db, moduleID)
 	if err != nil {
 		return err
@@ -212,13 +210,6 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			MoodleModified: rf.Modified,
 		}
 
-		// A big original is downloaded like any other, but it arrives archived:
-		// its text would only burn agent context.
-		if !isKnown && limit > 0 && saved.Size > limit {
-			row.Archived = true
-			row.ArchivedReason = fmt.Sprintf("larger than %d MB", s.MaxFileMB())
-		}
-
 		switch {
 		case !isKnown:
 			id, err := store.InsertFile(s.db, row)
@@ -227,10 +218,6 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			}
 			seen[id] = true
 			stats.Added++
-			if row.Archived {
-				stats.Archived++
-				slog.Info("original archived", "module", moduleID, "file", rf.Name, "size", saved.Size)
-			}
 			s.extract(id, saved.RelPath, rf.Mime, rf.Name)
 		case existing.SHA256 == saved.SHA256 && existing.RelPath == saved.RelPath:
 			// Only the Moodle timestamp moved; the content is unchanged.
@@ -303,30 +290,6 @@ func (s *Service) download(moduleID int, rf moodle.File) (filestore.Saved, error
 func storedName(rf moodle.File) string {
 	sum := sha256.Sum256([]byte(rf.URL))
 	return fmt.Sprintf("%x-%s", sum[:4], rf.Name)
-}
-
-// FetchFile downloads an original that was archived without its bytes, so an
-// activated file is usable at once.
-func (s *Service) FetchFile(fileID int) error {
-	file, err := store.GetFile(s.db, fileID)
-	if err != nil {
-		return err
-	}
-	if file.Source != "moodle" || file.MoodleURL == "" {
-		return fmt.Errorf("file %d has no Moodle origin to fetch from", fileID)
-	}
-	remote := moodle.File{Name: file.Filename, URL: file.MoodleURL, Mime: file.Mime, Size: file.Size}
-
-	saved, err := s.download(file.ModuleID, remote)
-	if err != nil {
-		return err
-	}
-	if err := store.SetFileBytes(s.db, fileID, saved.RelPath, saved.SHA256, saved.Size); err != nil {
-		return err
-	}
-	s.extract(fileID, saved.RelPath, file.Mime, file.Filename)
-	slog.Info("original fetched on demand", "file", file.Filename, "size", saved.Size)
-	return nil
 }
 
 // extract stores the searchable text of a file; unsupported types are skipped.

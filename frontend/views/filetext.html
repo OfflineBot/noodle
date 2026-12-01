@@ -1,16 +1,28 @@
 <header class="top">
-    <h1>{{if .File.Title}}{{.File.Title}}{{else}}{{.File.Filename}}{{end}}</h1>
+    <h1>{{if .File.Title}}{{.File.Title}}{{else}}{{.File.Filename}}{{end}}
+        {{if .File.IsAI}}<span class="badge ai">AI</span>{{end}}
+        {{if .File.Big}}<span class="badge big">big</span>{{end}}</h1>
     <div class="row">
-        <span class="muted">{{.File.DocType}} · {{size .File.Size}} · v{{.File.Version}}{{if .File.IsAI}} · AI{{end}}</span>
-        {{if .File.Archived}}<span class="badge">archive · {{.File.ArchivedReason}}</span>{{end}}
-        {{if .IsMarkdown}}<a href="/files/{{.File.ID}}/edit">edit</a>{{end}}
-        <a href="/files/{{.File.ID}}/raw" target="_blank">raw</a>
-        <a href="/modules/{{.File.ModuleID}}?area={{.File.Area}}">module</a>
+        <span class="muted">{{.File.DocType}} · {{size .File.Size}} · v{{.File.Version}}</span>
+        {{if .IsMarkdown}}<a class="ghost-link" href="/files/{{.File.ID}}/edit">Edit</a>{{end}}
+        <a class="ghost-link" href="/files/{{.File.ID}}/raw" target="_blank">Raw</a>
+        <a class="ghost-link" href="/modules/{{.File.ModuleID}}?area={{.File.Area}}">Module</a>
     </div>
 </header>
 
-{{if .IsMarkdown}}
-<div class="card prose">{{.Rendered}}</div>
+{{if .IsImage}}
+<img class="shot" src="/files/{{.File.ID}}/raw" alt="{{.File.Filename}}">
+{{if .Text}}
+<pre class="text" style="margin-top:.8rem">{{.Text}}</pre>
 {{else}}
-<pre class="card" style="white-space:pre-wrap">{{.Text}}</pre>
+<form method="post" action="/files/{{.File.ID}}/ocr" style="margin-top:.8rem">
+    <button class="ghost">Read text</button>
+</form>
+{{end}}
+{{else if .IsMarkdown}}
+<div class="card prose">{{.Rendered}}</div>
+{{else if .Text}}
+<pre class="text">{{.Text}}</pre>
+{{else}}
+<p class="empty"><a href="/files/{{.File.ID}}/raw" target="_blank">Download</a></p>
 {{end}}

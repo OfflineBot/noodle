@@ -8,13 +8,15 @@ RUN cd backend && CGO_ENABLED=0 go build -trimpath -o /out/noodle .
 FROM alpine:3.22
 # tesseract reads photographed or scanned old exams; without it such uploads
 # simply carry no text.
-RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng \
+# tzdata lets the pages show local times instead of UTC.
+RUN apk add --no-cache tzdata tesseract-ocr tesseract-ocr-data-deu tesseract-ocr-data-eng \
     && adduser -D -u 10001 noodle && mkdir -p /data && chown noodle:noodle /data
 COPY --from=build /out/noodle /app/noodle
 COPY frontend /app/frontend
 ENV DS_ADDR=0.0.0.0:19080 \
     DS_DATA_DIR=/data \
-    DS_FRONTEND_DIR=/app/frontend
+    DS_FRONTEND_DIR=/app/frontend \
+    TZ=Europe/Berlin
 EXPOSE 19080
 VOLUME /data
 USER noodle

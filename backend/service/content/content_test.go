@@ -57,7 +57,7 @@ func TestWriteMarkdownCreatesAFileAndSearchableText(t *testing.T) {
 	if body != "## Normal forms" {
 		t.Fatalf("body = %q", body)
 	}
-	hits, err := store.Search(service.db, "forms", 0, 10, false)
+	hits, err := store.Search(service.db, "forms", 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,77 +209,16 @@ func TestManualModuleCreateAndDelete(t *testing.T) {
 	}
 }
 
-func TestArchivingTakesAFileOutOfTheOrdinarySearch(t *testing.T) {
+// OCR is the only way a picture gets text, and only when asked for.
+func TestReadImageRefusesOtherFiles(t *testing.T) {
 	service := testService(t)
-
 	fileID, err := service.WriteMarkdown(Markdown{ModuleID: 1, Area: areas.AI,
-		Title: "Summary", BodyMD: "Transaktionen und Sperren"})
+		Title: "Summary", BodyMD: "text"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hits, err := store.Search(service.db, "Sperren", 0, 10, false); err != nil || len(hits) != 1 {
-		t.Fatalf("precondition: %+v %v", hits, err)
-	}
-
-	if err := service.SetArchived(fileID, true, ""); err != nil {
-		t.Fatal(err)
-	}
-	file, err := store.GetFile(service.db, fileID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !file.Archived || file.ArchivedReason != "marked by hand" {
-		t.Fatalf("unexpected file %+v", file)
-	}
-	if hits, err := store.Search(service.db, "Sperren", 0, 10, false); err != nil || len(hits) != 0 {
-		t.Fatalf("an archived file must not turn up in a plain search: %+v %v", hits, err)
-	}
-	if files, err := store.ListFiles(service.db, 1, areas.AI); err != nil || len(files) != 0 {
-		t.Fatalf("an archived file must not be listed: %+v %v", files, err)
-	}
-	// Its text stays, so the user can still read and search it on purpose.
-	if _, err := store.GetExtraction(service.db, fileID); err != nil {
-		t.Fatalf("an archived file keeps its text: %v", err)
-	}
-	if hits, err := store.Search(service.db, "Sperren", 0, 10, true); err != nil || len(hits) != 1 {
-		t.Fatalf("the archive must be searchable on request: %+v %v", hits, err)
-	}
-
-	if err := service.SetArchived(fileID, false, ""); err != nil {
-		t.Fatal(err)
-	}
-	if hits, err := store.Search(service.db, "Sperren", 0, 10, false); err != nil || len(hits) != 1 {
-		t.Fatalf("an active file must be searchable again: %+v %v", hits, err)
-	}
-}
-
-func TestActivatingAFileWithoutBytesUsesTheFetcher(t *testing.T) {
-	service := testService(t)
-
-	fileID, err := store.InsertFile(service.db, store.File{
-		ModuleID: 1, Source: "moodle", Area: areas.Original, Filename: "vorlesung.mp4",
-		RelPath: "1/original/vorlesung.mp4", Mime: "video/mp4", DocType: "other",
-		Size: 900 << 20, MoodleURL: "https://m/1/vorlesung.mp4",
-		Archived: true, ArchivedReason: "larger than 50 MB",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := service.SetArchived(fileID, false, ""); err == nil {
-		t.Fatal("without a fetcher there is nothing to activate")
-	}
-
-	fetched := 0
-	service.SetFetcher(func(int) error {
-		fetched++
-		return nil
-	})
-	if err := service.SetArchived(fileID, false, ""); err != nil {
-		t.Fatal(err)
-	}
-	if fetched != 1 {
-		t.Fatalf("fetcher calls = %d, want 1", fetched)
+	if _, err := service.ReadImage(fileID); err == nil {
+		t.Fatal("a markdown file is not an image")
 	}
 }
 

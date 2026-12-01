@@ -28,11 +28,7 @@ func (a *Account) Diagnose() []Check {
 	if err != nil {
 		return []Check{{Name: "connection saved", Detail: err.Error()}}
 	}
-	checks := []Check{{
-		Name:   "connection saved",
-		OK:     true,
-		Detail: account.Username + " at " + account.BaseURL,
-	}}
+	checks := []Check{{Name: "connection saved", OK: true, Detail: account.BaseURL}}
 
 	reachable := reach(account.BaseURL)
 	checks = append(checks, reachable)
@@ -44,6 +40,28 @@ func (a *Account) Diagnose() []Check {
 		return append(checks, Check{Name: "login", Detail: err.Error()})
 	}
 	return append(checks, Check{Name: "login", OK: true, Detail: "token received"})
+}
+
+// Probe tests credentials that are not stored yet, so Check works before the
+// first Save. Nothing is written: the password is used for one login and
+// dropped.
+func (a *Account) Probe(baseURL, username, password string) []Check {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	if username == "" {
+		return []Check{{Name: "connection given", Detail: "username missing"}}
+	}
+	checks := []Check{{Name: "connection given", OK: true, Detail: baseURL}}
+
+	reachable := reach(baseURL)
+	checks = append(checks, reachable)
+	if !reachable.OK {
+		return checks
+	}
+
+	if _, err := a.login(baseURL, username, password); err != nil {
+		return append(checks, Check{Name: "login", Detail: loginError(err)})
+	}
+	return append(checks, Check{Name: "login", OK: true, Detail: "token received, not saved yet"})
 }
 
 // Diagnose adds a real course request to the account checks: a token can be

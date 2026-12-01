@@ -10,34 +10,24 @@
     <div class="card">
         <h3>Moodle</h3>
         <div class="muted">
-            {{if .Moodle.Configured}}
-            {{.Moodle.Username}} ·
-            {{if .Moodle.Connected}}<span class="status ok">connected</span>{{else}}<span class="status error">no token</span>{{end}}
-            · {{.Moodle.UpdatedAt}}
+            connected ·
+            {{if .Moodle.Connected}}<span class="status ok">{{.Moodle.BaseURL}}</span> · {{when .Moodle.UpdatedAt}}
+            {{else if .Moodle.Configured}}<span class="status error">no token</span> · {{.Moodle.BaseURL}}
+            {{else}}<span class="status error">None</span>{{end}}
             {{if .Moodle.LastError}}<div class="status error">{{.Moodle.LastError}}</div>{{end}}
-            {{else}}
-            not connected
-            {{end}}
         </div>
         <form method="post" action="/settings/moodle">
             <input name="base_url" value="{{.MoodleBaseURL}}" placeholder="https://moodle.example.de" required>
             <div class="row">
-                <input name="username" value="{{.Username}}" placeholder="Username" autocomplete="username" required style="flex:1">
+                <input name="username" placeholder="Username" autocomplete="username" required style="flex:1">
                 <input name="password" type="password" placeholder="Password" autocomplete="current-password" required style="flex:1">
                 <button>Save</button>
+                <button class="ghost" formaction="/settings/moodle/check" formnovalidate>Check</button>
+                {{if .Moodle.Configured}}
+                <button class="ghost" formaction="/settings/moodle/disconnect" formnovalidate>Disconnect</button>
+                {{end}}
             </div>
         </form>
-        <div class="row">
-            <form method="post" action="/settings/moodle/check">
-                <button class="ghost">Check</button>
-            </form>
-            {{if .Moodle.Configured}}
-            <form method="post" action="/settings/moodle/disconnect">
-                <button class="ghost">Disconnect</button>
-            </form>
-            {{end}}
-            <span class="muted">Username, not email. The password is stored encrypted and never shown again.</span>
-        </div>
         {{if .Checks}}
         <ul class="checks">
             {{range .Checks}}
@@ -50,24 +40,42 @@
 
     <form method="post" action="/settings/sync" class="card">
         <h3>Sync</h3>
+        <div class="muted">
+            every {{.Sync.Interval}} min{{if .Sync.NextRun}} · next {{when .Sync.NextRun}}{{end}} ·
+            big {{if .MaxFileMB}}over {{.MaxFileMB}} MB{{else}}off{{end}}
+            {{if .Sync.LastRun}}
+            · last <span class="status {{.Sync.LastRun.Status}}">{{.Sync.LastRun.Status}}</span>
+            {{when .Sync.LastRun.StartedAt}} +{{.Sync.LastRun.Added}} ~{{.Sync.LastRun.Updated}} −{{.Sync.LastRun.Deleted}}
+            {{end}}
+        </div>
         <div class="chips">
             {{range .Intervals}}
             <label>{{.Label}}<input type="radio" name="minutes" value="{{.Minutes}}" data-submit {{if .Active}}checked{{end}}></label>
             {{end}}
         </div>
         <div class="row">
-            <span>Archive over</span>
+            <span>Big over</span>
             <input type="number" name="max_file_mb" min="0" value="{{.MaxFileMB}}" style="width:5rem">
             <span>MB</span>
-            <span class="muted">0 = off</span>
             <button>Save</button>
         </div>
-        <div class="muted">
-            {{if .Sync.LastRun}}
-            last run <span class="status {{.Sync.LastRun.Status}}">{{.Sync.LastRun.Status}}</span>
-            {{.Sync.LastRun.StartedAt}} · +{{.Sync.LastRun.Added}} ~{{.Sync.LastRun.Updated}} −{{.Sync.LastRun.Deleted}}
-            {{if .Sync.LastRun.Message}}<div class="status error">{{.Sync.LastRun.Message}}</div>{{end}}
-            {{else}}no sync yet{{end}}
-        </div>
     </form>
+</div>
+
+<h2>Log</h2>
+<div class="logbox">
+    <table>
+        <tbody>
+        {{range .Logs}}
+        <tr>
+            <td class="muted" style="width:7rem;white-space:nowrap">{{when .At}}</td>
+            <td style="width:4.5rem"><span class="status {{if eq .Level "error"}}error{{else if eq .Level "warn"}}running{{else}}ok{{end}}">{{.Level}}</span></td>
+            <td>{{.Message}}</td>
+            <td class="muted">{{.Detail}}</td>
+        </tr>
+        {{else}}
+        <tr><td class="muted">empty</td></tr>
+        {{end}}
+        </tbody>
+    </table>
 </div>

@@ -25,25 +25,30 @@ type File struct {
 	IsAI           bool   `json:"is_ai"`
 	GeneratedBy    string `json:"generated_by"`
 	HasText        bool   `json:"has_text"`
-	Archived       bool   `json:"archived"`
-	ArchivedReason string `json:"archived_reason,omitempty"`
-	SourceFiles    []int  `json:"source_files,omitempty"`
+	// Big marks a file above the size limit, as a warning for whoever is about
+	// to read it; it follows the setting, nothing is stored on the row.
+	Big         bool  `json:"big,omitempty"`
+	SourceFiles []int `json:"source_files,omitempty"`
 }
 
-// Stored reports whether the bytes of this file are on disk; a file an earlier
-// release archived without downloading has a reserved path and no file.
+// Stored reports whether the bytes of this file are on disk.
 func (f File) Stored() bool { return f.RelPath != "" && f.SHA256 != "" }
+
+// bigFile is the size limit from the settings table, in bytes; 0 turns the mark
+// off and a missing row means the default of 50 MB.
+const bigFile = `(COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'max_file_mb'), 50) * 1048576)`
 
 const fileColumns = `f.id, f.module_id, f.source, f.area, f.kind, f.filename, f.rel_path, f.mime,
 	f.doc_type, f.size, f.sha256, f.moodle_url, f.moodle_modified,
 	f.title, f.version, f.is_ai, f.generated_by,
-	EXISTS (SELECT 1 FROM extractions e WHERE e.file_id = f.id), f.archived, f.archived_reason`
+	EXISTS (SELECT 1 FROM extractions e WHERE e.file_id = f.id),
+	(` + bigFile + ` > 0 AND f.size > ` + bigFile + `)`
 
 func scanFile(row interface{ Scan(...any) error }) (File, error) {
 	var f File
 	err := row.Scan(&f.ID, &f.ModuleID, &f.Source, &f.Area, &f.Kind, &f.Filename, &f.RelPath,
 		&f.Mime, &f.DocType, &f.Size, &f.SHA256, &f.MoodleURL, &f.MoodleModified,
-		&f.Title, &f.Version, &f.IsAI, &f.GeneratedBy, &f.HasText, &f.Archived, &f.ArchivedReason)
+		&f.Title, &f.Version, &f.IsAI, &f.GeneratedBy, &f.HasText, &f.Big)
 	return f, err
 }
 
@@ -66,20 +71,12 @@ func queryFiles(db *sql.DB, where string, args ...any) ([]File, error) {
 	return files, rows.Err()
 }
 
-// ListFiles returns the active files of a module, or of one area.
+// ListFiles returns the files of a module, or of one area.
 func ListFiles(db *sql.DB, moduleID int, area string) ([]File, error) {
 	if area == "" {
-		return queryFiles(db, `f.module_id = ? AND f.archived = 0`, moduleID)
+		return queryFiles(db, `f.module_id = ?`, moduleID)
 	}
-	return queryFiles(db, `f.module_id = ? AND f.area = ? AND f.archived = 0`, moduleID, area)
-}
-
-// ListArchivedFiles returns the files that are kept but not used.
-func ListArchivedFiles(db *sql.DB, moduleID int, area string) ([]File, error) {
-	if area == "" {
-		return queryFiles(db, `f.module_id = ? AND f.archived = 1`, moduleID)
-	}
-	return queryFiles(db, `f.module_id = ? AND f.area = ? AND f.archived = 1`, moduleID, area)
+	return queryFiles(db, `f.module_id = ? AND f.area = ?`, moduleID, area)
 }
 
 func ListMoodleFiles(db *sql.DB, moduleID int) ([]File, error) {
@@ -101,11 +98,10 @@ func GetFile(db *sql.DB, id int) (File, error) {
 func InsertFile(db *sql.DB, f File) (int, error) {
 	res, err := db.Exec(`INSERT INTO files
 		(module_id, source, area, kind, filename, rel_path, mime, doc_type, size, sha256,
-		 moodle_url, moodle_modified, title, is_ai, generated_by, archived, archived_reason)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 moodle_url, moodle_modified, title, is_ai, generated_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		f.ModuleID, f.Source, f.Area, f.Kind, f.Filename, f.RelPath, f.Mime, f.DocType,
-		f.Size, f.SHA256, f.MoodleURL, f.MoodleModified, f.Title, f.IsAI, f.GeneratedBy,
-		f.Archived, f.ArchivedReason)
+		f.Size, f.SHA256, f.MoodleURL, f.MoodleModified, f.Title, f.IsAI, f.GeneratedBy)
 	if err != nil {
 		return 0, fmt.Errorf("insert file %q: %w", f.Filename, err)
 	}
@@ -215,22 +211,6 @@ func ReplaceFile(db *sql.DB, id int, f File) error {
 		f.Filename, f.RelPath, f.Mime, f.DocType, f.Size, f.SHA256, f.MoodleModified, id)
 	if err != nil {
 		return fmt.Errorf("replace file %d: %w", id, err)
-	}
-	return nil
-}
-
-// SetArchived marks a file as not used, or brings it back.
-func SetArchived(db *sql.DB, id int, archived bool, reason string) error {
-	if !archived {
-		reason = ""
-	}
-	res, err := db.Exec(`UPDATE files SET archived = ?, archived_reason = ?,
-		updated_at = datetime('now') WHERE id = ?`, archived, reason, id)
-	if err != nil {
-		return fmt.Errorf("archive file %d: %w", id, err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
 	}
 	return nil
 }

@@ -11,7 +11,12 @@ import (
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
-const settingInterval = "sync_interval_minutes"
+const (
+	settingInterval = "sync_interval_minutes"
+	// settingErrorSeen holds the id of the failed run the user dismissed, so a
+	// message the user has read does not stay on the page for good.
+	settingErrorSeen = "sync_error_seen_run"
+)
 
 // Interval returns the interval set at runtime, or the configured default.
 func (s *Service) Interval(fallback time.Duration) time.Duration {
@@ -61,6 +66,35 @@ func (s *Service) dueAtStartup(interval time.Duration) bool {
 	return time.Since(started.UTC()) >= interval
 }
 
+// DismissError hides the message of the last failed run.
+func (s *Service) DismissError() error {
+	run, ok, err := s.LastRun()
+	if err != nil || !ok {
+		return err
+	}
+	return store.SetSetting(s.db, settingErrorSeen, strconv.Itoa(run.ID))
+}
+
+func (s *Service) errorSeen() int {
+	value, err := store.GetSetting(s.db, settingErrorSeen)
+	if err != nil {
+		return 0
+	}
+	id, err := strconv.Atoi(value)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
+// setNextRun records when the scheduler will fire, which the settings page
+// shows as a time instead of only an interval.
+func (s *Service) setNextRun(at time.Time) {
+	s.mu.Lock()
+	s.nextRun = at
+	s.mu.Unlock()
+}
+
 // StartScheduler syncs in the background until ctx is cancelled.
 func (s *Service) StartScheduler(ctx context.Context, fallback time.Duration) {
 	go func() {
@@ -80,6 +114,7 @@ func (s *Service) StartScheduler(ctx context.Context, fallback time.Duration) {
 		for {
 			interval := s.Interval(fallback)
 			timer := time.NewTimer(interval)
+			s.setNextRun(time.Now().Add(interval))
 			slog.Debug("next sync scheduled", "in", interval.String())
 
 			select {
@@ -109,6 +144,10 @@ type Status struct {
 	Step     string         `json:"step,omitempty"`
 	Interval int            `json:"interval_minutes"`
 	LastRun  *store.SyncRun `json:"last_run,omitempty"`
+	// NextRun is when the scheduler fires next, empty while none is scheduled.
+	NextRun string `json:"next_run,omitempty"`
+	// Error is the message of the last failed run until the user dismisses it.
+	Error string `json:"error,omitempty"`
 }
 
 func (s *Service) Status(fallback time.Duration) (Status, error) {
@@ -116,6 +155,7 @@ func (s *Service) Status(fallback time.Duration) (Status, error) {
 		Running:  s.Running(),
 		Step:     s.Step(),
 		Interval: int(s.Interval(fallback).Minutes()),
+		NextRun:  s.NextRun(),
 	}
 	run, ok, err := s.LastRun()
 	if err != nil {
@@ -123,8 +163,23 @@ func (s *Service) Status(fallback time.Duration) (Status, error) {
 	}
 	if ok {
 		status.LastRun = &run
+		if run.Status == "error" && run.ID > s.errorSeen() {
+			status.Error = run.Message
+		}
 	}
 	return status, nil
+}
+
+// NextRun reports the scheduled time in the same shape as the stored
+// timestamps, or nothing while no run is scheduled.
+func (s *Service) NextRun() string {
+	s.mu.Lock()
+	at := s.nextRun
+	s.mu.Unlock()
+	if at.IsZero() {
+		return ""
+	}
+	return at.UTC().Format(time.DateTime)
 }
 
 // LastRun reports the latest sync run, or false when none has happened yet.

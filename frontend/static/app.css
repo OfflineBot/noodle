@@ -12,6 +12,13 @@
     --green: #a6e3a1;
     --yellow: #f9e2af;
     --blue: #89b4fa;
+
+    --radius: 10px;
+    --radius-sm: 7px;
+    --pill: 999px;
+    --gap: .75rem;
+    --sidebar: 17.5rem;
+    --header: 3.5rem;
 }
 
 * {
@@ -22,9 +29,9 @@ body {
     margin: 0;
     background: var(--base);
     color: var(--text);
-    font: 15px/1.5 ui-sans-serif, system-ui, sans-serif;
+    font: 15px/1.55 ui-sans-serif, system-ui, sans-serif;
     display: grid;
-    grid-template-columns: 17rem 1fr;
+    grid-template-columns: var(--sidebar) 1fr;
     min-height: 100vh;
 }
 
@@ -37,25 +44,32 @@ a:hover {
     text-decoration: underline;
 }
 
+:focus-visible {
+    outline: 2px solid var(--mauve);
+    outline-offset: 2px;
+}
+
 kbd {
     background: var(--surface0);
-    border-radius: 3px;
+    border-radius: 4px;
     color: var(--subtext0);
-    font-size: 11px;
+    font: 11px/1.4 ui-monospace, monospace;
     padding: 1px 5px;
 }
+
+/* ---------- sidebar ---------- */
 
 nav {
     background: var(--mantle);
     border-right: 1px solid var(--surface0);
     display: flex;
     flex-direction: column;
-    gap: .75rem;
-    padding: 1rem;
+    gap: .6rem;
+    padding: .9rem .8rem;
     position: sticky;
     top: 0;
     height: 100vh;
-    overflow-y: auto;
+    overflow: hidden;
 }
 
 nav .brand {
@@ -63,24 +77,77 @@ nav .brand {
     font-size: 20px;
     font-weight: 700;
     letter-spacing: .04em;
+    padding: 0 .3rem;
+}
+
+/* Only the module list scrolls, so sync, settings and logout stay in reach
+   however many courses Moodle hands over. */
+.nav-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: .2rem;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.nav-bottom {
+    border-top: 1px solid var(--surface0);
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    margin-top: auto;
+    padding-top: .6rem;
+}
+
+.nav-group {
+    color: var(--overlay0);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    list-style: none;
+    padding: .45rem .55rem .2rem;
+    text-transform: uppercase;
+}
+
+summary.nav-group {
+    cursor: pointer;
+}
+
+summary.nav-group::-webkit-details-marker {
+    display: none;
+}
+
+summary.nav-group::before {
+    content: "▸ ";
+}
+
+details[open] > summary.nav-group::before {
+    content: "▾ ";
+}
+
+summary.nav-group:hover {
+    color: var(--text);
 }
 
 nav ul {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
 }
 
 nav li a {
-    border-radius: 6px;
+    align-items: center;
+    border-radius: var(--radius-sm);
     color: var(--text);
     display: flex;
-    justify-content: space-between;
     gap: .5rem;
-    padding: .4rem .55rem;
+    justify-content: space-between;
+    padding: .38rem .55rem;
 }
 
 nav li a:hover {
@@ -89,40 +156,112 @@ nav li a:hover {
 }
 
 nav li a.active {
-    background: var(--surface0);
+    background: color-mix(in srgb, var(--mauve) 18%, var(--surface0));
     color: var(--mauve);
+    font-weight: 600;
+}
+
+nav li a.past {
+    color: var(--subtext0);
 }
 
 nav li a span {
     color: var(--overlay0);
-    font-size: 12px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
 }
+
+.nav-link {
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    padding: .38rem .55rem;
+}
+
+.nav-link:hover {
+    background: var(--surface0);
+    text-decoration: none;
+}
+
+.nav-link.active {
+    background: color-mix(in srgb, var(--mauve) 18%, var(--surface0));
+    color: var(--mauve);
+    font-weight: 600;
+}
+
+/* The log keeps the newest entries in view and scrolls for the rest. */
+.logbox {
+    background: var(--mantle);
+    border: 1px solid var(--surface0);
+    border-radius: var(--radius);
+    max-height: 17rem;
+    overflow-y: auto;
+}
+
+.logbox table {
+    font-size: 12.5px;
+}
+
+.logbox th {
+    top: 0;
+}
+
+.logbox td {
+    border-color: color-mix(in srgb, var(--surface0) 60%, transparent);
+    vertical-align: top;
+}
+
+img.shot {
+    border: 1px solid var(--surface0);
+    border-radius: var(--radius);
+    display: block;
+    max-width: 100%;
+}
+
+/* ---------- main ---------- */
 
 main {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    padding: 1rem 1.25rem 3rem;
+    padding: 0 1.4rem 3rem;
     width: 100%;
 }
 
 header.top {
     align-items: center;
+    background: color-mix(in srgb, var(--base) 88%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--surface0);
     display: flex;
     flex-wrap: wrap;
     gap: .75rem;
     justify-content: space-between;
     margin-bottom: 1rem;
+    min-height: var(--header);
+    padding: .7rem 0;
+    position: sticky;
+    top: 0;
+    z-index: 5;
 }
 
-h1 {
-    font-size: 22px;
+header.top h1 {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: 21px;
+    gap: .5rem;
     margin: 0;
 }
 
 h2 {
-    font-size: 16px;
-    margin: 1.25rem 0 .5rem;
+    font-size: 15px;
+    letter-spacing: .02em;
+    margin: 1.5rem 0 .5rem;
+}
+
+h3 {
+    font-size: 14px;
+    margin: 0 0 .35rem;
 }
 
 .muted {
@@ -137,16 +276,28 @@ h2 {
     gap: .5rem;
 }
 
+.spread {
+    justify-content: space-between;
+    width: 100%;
+}
+
+/* ---------- controls ---------- */
+
 input,
 select,
 textarea,
 button {
     background: var(--surface0);
     border: 1px solid var(--surface1);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     color: var(--text);
     font: inherit;
-    padding: .35rem .5rem;
+    padding: .38rem .55rem;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: var(--overlay0);
 }
 
 input:focus,
@@ -162,21 +313,86 @@ button {
     color: var(--crust);
     cursor: pointer;
     font-weight: 600;
+    white-space: nowrap;
 }
 
-button.ghost {
+button.ghost,
+.ghost-link {
     background: var(--surface0);
-    border-color: var(--surface1);
+    border: 1px solid var(--surface1);
+    border-radius: var(--radius-sm);
     color: var(--text);
     font-weight: 500;
+    padding: .38rem .55rem;
 }
 
-button:hover {
-    filter: brightness(1.1);
+button:hover,
+.ghost-link:hover {
+    filter: brightness(1.12);
+    text-decoration: none;
 }
+
+button:disabled {
+    cursor: default;
+    filter: grayscale(.6) brightness(.8);
+}
+
+button.link {
+    background: none;
+    border: none;
+    color: var(--blue);
+    font-weight: 500;
+    padding: .2rem .25rem;
+}
+
+button.link:hover {
+    text-decoration: underline;
+}
+
+/* ---------- tabs ---------- */
+
+.tabs {
+    background: var(--mantle);
+    border: 1px solid var(--surface0);
+    border-radius: var(--pill);
+    display: inline-flex;
+    gap: .15rem;
+    margin: 0 0 .9rem;
+    padding: .2rem;
+}
+
+.tabs a {
+    align-items: center;
+    border-radius: var(--pill);
+    color: var(--subtext0);
+    display: inline-flex;
+    gap: .4rem;
+    padding: .35rem .85rem;
+}
+
+.tabs a:hover {
+    background: var(--surface0);
+    color: var(--text);
+    text-decoration: none;
+}
+
+.tabs a.active {
+    background: var(--mauve);
+    color: var(--crust);
+    font-weight: 600;
+}
+
+.tabs .count {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    opacity: .75;
+}
+
+/* ---------- tables ---------- */
 
 table {
     border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
     width: 100%;
 }
 
@@ -188,98 +404,197 @@ td {
 }
 
 th {
-    color: var(--subtext0);
-    font-size: 12px;
-    font-weight: 600;
+    background: var(--base);
+    color: var(--overlay0);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    position: sticky;
+    top: var(--header);
     text-transform: uppercase;
+    z-index: 2;
 }
 
 tbody tr:hover {
     background: var(--mantle);
 }
 
-.tabs {
-    border-bottom: 1px solid var(--surface0);
+td.num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* Row actions stay out of the way until the row is used. */
+td.actions {
+    text-align: right;
+    white-space: nowrap;
+}
+
+td.actions > * {
+    display: inline-block;
+    opacity: .25;
+    transition: opacity .12s ease-in-out;
+    vertical-align: middle;
+}
+
+tr:hover td.actions > *,
+tr:focus-within td.actions > * {
+    opacity: 1;
+}
+
+.name {
+    align-items: baseline;
     display: flex;
-    gap: .25rem;
-    margin-bottom: 1rem;
+    flex-wrap: wrap;
+    gap: .4rem;
 }
 
-.tabs a {
-    border-bottom: 2px solid transparent;
-    color: var(--subtext0);
-    padding: .4rem .7rem;
-}
-
-.tabs a.active {
-    border-bottom-color: var(--mauve);
-    color: var(--text);
-}
-
-.tabs a:hover {
-    text-decoration: none;
-    color: var(--text);
-}
-
-.split {
-    display: grid;
-    gap: 1rem;
-    grid-template-columns: 1fr 1fr;
-}
+/* ---------- cards ---------- */
 
 .card {
     background: var(--mantle);
     border: 1px solid var(--surface0);
-    border-radius: 8px;
-    padding: .75rem 1rem;
-}
-
-.card h3 {
-    font-size: 15px;
-    margin: 0 0 .25rem;
+    border-radius: var(--radius);
+    padding: .8rem 1rem;
 }
 
 .cards {
+    align-items: start;
     display: grid;
-    gap: .75rem;
+    gap: var(--gap);
     grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr));
 }
 
-.prose :first-child {
-    margin-top: 0;
+.grid {
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
 }
 
-.prose pre {
-    background: var(--crust);
-    border-radius: 6px;
-    overflow-x: auto;
-    padding: .6rem;
+/* A module is one big target: less aiming, fewer clicks. */
+a.tile {
+    background: var(--mantle);
+    border: 1px solid var(--surface0);
+    border-radius: var(--radius);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    gap: .45rem;
+    padding: .8rem .9rem;
 }
 
-.prose code {
-    background: var(--crust);
-    border-radius: 4px;
-    padding: .1rem .3rem;
+a.tile:hover {
+    background: color-mix(in srgb, var(--mauve) 8%, var(--mantle));
+    border-color: var(--mauve);
+    text-decoration: none;
 }
 
-textarea {
-    font-family: ui-monospace, monospace;
-    min-height: 22rem;
-    resize: vertical;
-    width: 100%;
+a.tile .title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
 }
+
+a.tile .counts {
+    color: var(--subtext0);
+    display: flex;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    gap: .9rem;
+    margin-top: auto;
+}
+
+a.tile .counts b {
+    color: var(--text);
+}
+
+/* ---------- panels ---------- */
+
+details.panel > summary {
+    background: var(--surface0);
+    border: 1px solid var(--surface1);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    display: inline-flex;
+    font-size: 14px;
+    gap: .4rem;
+    list-style: none;
+    padding: .38rem .7rem;
+}
+
+details.panel > summary::-webkit-details-marker {
+    display: none;
+}
+
+details.panel > summary:hover {
+    filter: brightness(1.12);
+}
+
+details.panel[open] > summary {
+    background: var(--mauve);
+    border-color: var(--mauve);
+    color: var(--crust);
+    font-weight: 600;
+}
+
+details.panel > .card {
+    margin-top: .5rem;
+}
+
+details.fold > summary {
+    color: var(--subtext0);
+    cursor: pointer;
+    font-size: 13px;
+    list-style: none;
+    margin: 1.4rem 0 .4rem;
+}
+
+details.fold > summary::-webkit-details-marker {
+    display: none;
+}
+
+details.fold > summary::before {
+    content: "▸ ";
+}
+
+details.fold[open] > summary::before {
+    content: "▾ ";
+}
+
+details.fold > summary:hover {
+    color: var(--text);
+}
+
+/* ---------- badges and status ---------- */
 
 .badge {
     background: var(--surface0);
-    border-radius: 4px;
+    border-radius: 5px;
     color: var(--subtext0);
     font-size: 11px;
-    padding: .1rem .35rem;
+    font-weight: 600;
+    padding: .1rem .4rem;
+    white-space: nowrap;
 }
 
 .badge.ai {
     background: color-mix(in srgb, var(--mauve) 25%, var(--surface0));
     color: var(--mauve);
+}
+
+.badge.big {
+    background: color-mix(in srgb, var(--red) 20%, var(--surface0));
+    color: var(--red);
+}
+
+.badge.past {
+    background: color-mix(in srgb, var(--yellow) 20%, var(--surface0));
+    color: var(--yellow);
+}
+
+.badge.archive {
+    background: color-mix(in srgb, var(--blue) 20%, var(--surface0));
+    color: var(--blue);
 }
 
 .status.ok {
@@ -294,46 +609,80 @@ textarea {
     color: var(--yellow);
 }
 
-form.inline {
-    display: contents;
-}
-
-.login {
-    display: grid;
-    place-items: center;
-    min-height: 100vh;
-}
-
-body.plain {
-    display: block;
-}
-
-.ghost-link {
-    background: var(--surface0);
-    border: 1px solid var(--surface1);
-    border-radius: 6px;
+mark {
+    background: color-mix(in srgb, var(--yellow) 32%, transparent);
+    border-radius: 3px;
     color: var(--text);
-    padding: .35rem .5rem;
 }
 
-.ghost-link:hover {
-    background: var(--surface1);
-    text-decoration: none;
+.empty {
+    color: var(--subtext0);
+    padding: 1.6rem .2rem;
 }
 
-.card input,
-.card select,
-.card textarea {
-    margin-top: .4rem;
+/* ---------- editor and prose ---------- */
+
+.split {
+    align-items: start;
+    display: grid;
+    gap: var(--gap);
+    grid-template-columns: 1fr 1fr;
+}
+
+textarea {
+    font-family: ui-monospace, monospace;
+    line-height: 1.5;
+    min-height: 60vh;
+    resize: vertical;
     width: 100%;
 }
 
-.card .row input,
-.card .row select,
-.card .row button {
+.prose :first-child {
     margin-top: 0;
-    width: auto;
 }
+
+.prose {
+    line-height: 1.65;
+}
+
+.prose pre {
+    background: var(--crust);
+    border-radius: var(--radius-sm);
+    overflow-x: auto;
+    padding: .7rem;
+}
+
+.prose code {
+    background: var(--crust);
+    border-radius: 4px;
+    font-size: 13px;
+    padding: .1rem .3rem;
+}
+
+.prose table {
+    margin: .5rem 0;
+}
+
+.sticky-pane {
+    max-height: calc(100vh - var(--header) - 3rem);
+    overflow-y: auto;
+    position: sticky;
+    top: calc(var(--header) + .5rem);
+}
+
+pre.text {
+    background: var(--mantle);
+    border: 1px solid var(--surface0);
+    border-radius: var(--radius);
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 0;
+    padding: .9rem 1rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+/* ---------- chips, checks, sync ---------- */
 
 .chips {
     display: flex;
@@ -345,7 +694,7 @@ body.plain {
 .chips label {
     background: var(--surface0);
     border: 1px solid var(--surface1);
-    border-radius: 999px;
+    border-radius: var(--pill);
     cursor: pointer;
     font-size: 13px;
     padding: .25rem .7rem;
@@ -393,12 +742,59 @@ body.plain {
     color: var(--red);
 }
 
-/* A course Moodle reports as ended stays reachable but steps back. */
-nav li a.past {
-    color: var(--subtext0);
+.dismiss {
+    align-items: baseline;
+    display: flex;
+    gap: .4rem;
+    margin-top: .3rem;
 }
 
-.badge.past {
-    background: color-mix(in srgb, var(--yellow) 20%, var(--surface0));
-    color: var(--yellow);
+.dismiss button {
+    line-height: 1;
+    padding: 0 .35rem;
+}
+
+/* ---------- login and errors ---------- */
+
+body.plain {
+    display: block;
+}
+
+.login {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+}
+
+.card input,
+.card select,
+.card textarea {
+    margin-top: .4rem;
+    width: 100%;
+}
+
+.card .row input,
+.card .row select,
+.card .row button {
+    margin-top: 0;
+    width: auto;
+}
+
+@media (max-width: 60rem) {
+    body {
+        grid-template-columns: 1fr;
+    }
+
+    nav {
+        height: auto;
+        position: static;
+    }
+
+    .split {
+        grid-template-columns: 1fr;
+    }
+
+    .sticky-pane {
+        position: static;
+    }
 }

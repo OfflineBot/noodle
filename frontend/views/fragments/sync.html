@@ -3,10 +3,15 @@
     <span class="status running">syncing …</span> {{.Sync.Step}}
     {{else if .Sync.LastRun}}
     <span class="status {{.Sync.LastRun.Status}}">{{.Sync.LastRun.Status}}</span>
-    {{.Sync.LastRun.StartedAt}} · +{{.Sync.LastRun.Added}} ~{{.Sync.LastRun.Updated}} −{{.Sync.LastRun.Deleted}}
-    {{if .Sync.LastRun.Message}}<div class="status error">{{.Sync.LastRun.Message}}</div>{{end}}
+    {{when .Sync.LastRun.StartedAt}} · +{{.Sync.LastRun.Added}} ~{{.Sync.LastRun.Updated}} −{{.Sync.LastRun.Deleted}}
     {{else}}
     no sync yet
     {{end}}
-    <div>every {{.Sync.Interval}} min</div>
+    <div>every {{.Sync.Interval}} min{{if .Sync.NextRun}} · next {{when .Sync.NextRun}}{{end}}</div>
+    {{if .Sync.Error}}
+    <form method="post" action="/sync/error/dismiss" class="dismiss">
+        <span class="status error">{{.Sync.Error}}</span>
+        <button class="ghost" title="Dismiss">×</button>
+    </form>
+    {{end}}
 </div>

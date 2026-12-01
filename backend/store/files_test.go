@@ -47,7 +47,7 @@ func TestDeletedFileLeavesNoSearchRows(t *testing.T) {
 	if err := DeleteFile(db, fileID); err != nil {
 		t.Fatalf("delete file: %v", err)
 	}
-	hits, err := Search(db, "normalform", 0, 10, true)
+	hits, err := Search(db, "normalform", 0, 10)
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestDeletedModuleLeavesNoSearchRows(t *testing.T) {
 	if err := DeleteModule(db, file.ModuleID); err != nil {
 		t.Fatalf("delete module: %v", err)
 	}
-	hits, err := Search(db, "normalform", 0, 10, true)
+	hits, err := Search(db, "normalform", 0, 10)
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -76,28 +76,40 @@ func TestDeletedModuleLeavesNoSearchRows(t *testing.T) {
 	}
 }
 
-// Archived files keep their text, so the user can still read and search them on
-// purpose, but they stay out of an ordinary search.
-func TestArchivedFilesAreFoundOnlyOnRequest(t *testing.T) {
+// A file above the limit is only marked, so whoever reads it knows its size.
+func TestBigFilesAreMarked(t *testing.T) {
 	db := testDB(t)
 	fileID := seedFile(t, db, "normalform")
-	if err := SetArchived(db, fileID, true, "larger than 50 MB"); err != nil {
-		t.Fatalf("archive: %v", err)
+	if _, err := db.Exec(`UPDATE files SET size = ? WHERE id = ?`, 80<<20, fileID); err != nil {
+		t.Fatal(err)
 	}
 
-	hits, err := Search(db, "normalform", 0, 10, false)
+	file, err := GetFile(db, fileID)
 	if err != nil {
-		t.Fatalf("search: %v", err)
+		t.Fatal(err)
 	}
-	if len(hits) != 0 {
-		t.Fatalf("archived file found in a plain search: %+v", hits)
+	if !file.Big {
+		t.Fatalf("80 MB must count as big: %+v", file)
+	}
+	hits, err := Search(db, "normalform", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || !hits[0].Big {
+		t.Fatalf("a search hit must carry the mark: %+v", hits)
 	}
 
-	hits, err = Search(db, "normalform", 0, 10, true)
-	if err != nil {
-		t.Fatalf("search including archive: %v", err)
+	// The limit is a setting, so raising it unmarks the file at once.
+	if err := SetSetting(db, "max_file_mb", "100"); err != nil {
+		t.Fatal(err)
 	}
-	if len(hits) != 1 || !hits[0].Archived {
-		t.Fatalf("archived file not found on request: %+v", hits)
+	if file, err = GetFile(db, fileID); err != nil || file.Big {
+		t.Fatalf("file still marked after raising the limit: %+v %v", file, err)
+	}
+	if err := SetSetting(db, "max_file_mb", "0"); err != nil {
+		t.Fatal(err)
+	}
+	if file, err = GetFile(db, fileID); err != nil || file.Big {
+		t.Fatalf("limit 0 turns the mark off: %+v %v", file, err)
 	}
 }

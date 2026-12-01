@@ -53,6 +53,7 @@ func Register(app *fiber.App, d Deps) {
 
 	app.All("/mcp", rateLimit, adaptor.HTTPHandler(mcp.Handler(mcp.Deps{
 		DB:              d.DB,
+		Files:           d.Files,
 		Content:         d.Content,
 		Sync:            d.Sync,
 		Version:         d.Version,
