@@ -46,7 +46,7 @@ areas and the files are meant to be used.
 | `list_areas` | read | the five areas a module is split into |
 | `list_modules` | read | every module, running courses first, past ones marked |
 | `get_module` | read | one module with its description and the count per area |
-| `list_files` | read | the files of a module, `big` marking the heavy ones |
+| `list_files` | read | files by module, area and kind, each optional; without a module across every course, `big` marking the heavy ones |
 | `get_file` | read | one file with its metadata and the originals it came from |
 | `get_file_text` | read | the text of a prepared file, or of an extracted original |
 | `get_file_image` | read | a picture as image content, to look at |
@@ -95,6 +95,7 @@ cookie `POST /api/login` sets from the website password. Errors come back as
 | `GET` | `/modules/:id/areas` | the areas with the file count per area |
 | `PUT` | `/modules/:id/description` | `{markdown}` |
 | `PUT` | `/modules/:id/archived` | `{archived}` - fold a module away, it keeps syncing |
+| `GET` | `/files?module=&area=&kind=` | files across modules, every filter optional |
 | `GET` | `/modules/:id/files?area=` | the files of a module |
 | `POST` | `/modules/:id/files` | upload, multipart `file`, `area`, `kind` |
 | `POST` | `/modules/:id/markdown` | write a markdown file into an area |
