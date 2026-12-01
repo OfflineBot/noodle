@@ -553,3 +553,41 @@ func TestUnchangedFileGetsItsTypeAndText(t *testing.T) {
 		t.Fatalf("not corrected: %+v", fixed)
 	}
 }
+
+// A course Moodle has ended is never pulled again, so nothing would ever
+// correct what an older version stored wrongly. The repair pass is local and
+// runs for every module.
+func TestRepairReachesEndedCourses(t *testing.T) {
+	src := &fakeSource{
+		files:  []moodle.File{{Name: "seite.html", URL: "https://m/1/seite.html", Mime: "", Modified: 3}},
+		bodies: map[string]string{"https://m/1/seite.html": "<p>Normalformen</p>"},
+	}
+	service, _ := newService(t, src)
+	if _, err := service.Run("scheduler"); err != nil {
+		t.Fatal(err)
+	}
+	files, err := store.ListFiles(service.db, 1, areas.Original)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("files = %+v %v", files, err)
+	}
+
+	// As an older version left it, and the course has ended since.
+	if err := store.UpdateFileType(service.db, files[0].ID, "other"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.db.Exec(`DELETE FROM extractions WHERE file_id = ?`, files[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	src.ended = true
+
+	if _, err := service.Run("scheduler"); err != nil {
+		t.Fatal(err)
+	}
+	fixed, err := store.GetFile(service.db, files[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fixed.DocType != "html" || !fixed.HasText {
+		t.Fatalf("an ended course was left behind: %+v", fixed)
+	}
+}
