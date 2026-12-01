@@ -9,10 +9,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
 	"github.com/OfflineBot/noodle/backend/service/extract"
@@ -222,14 +225,6 @@ func (s *Service) sync() (Stats, error) {
 			return stats, err
 		}
 	}
-	// What was downloaded once is judged again, for every module: an older
-	// version read a type off a MIME type alone and left text out of the index,
-	// and an ended course never reaches the loop above, so nothing would ever
-	// correct it. None of this touches Moodle - the files are already here.
-	if err := s.repair(); err != nil {
-		return stats, err
-	}
-
 	// Every module carries the file about its exam, the ended courses included:
 	// those are the ones whose old exams one studies. They never reach the loop
 	// above, which pulls only what Moodle still runs.
@@ -243,6 +238,15 @@ func (s *Service) sync() (Stats, error) {
 				return stats, err
 			}
 		}
+	}
+
+	// Last, the stored files are judged again, the ones that just arrived
+	// included: an older version read a type off a MIME type alone and left
+	// text out of the index, and an ended course never reaches the loop above,
+	// so nothing else would ever correct it. None of this touches Moodle - the
+	// files are already here.
+	if err := s.repair(); err != nil {
+		return stats, err
 	}
 	return stats, nil
 }
@@ -332,7 +336,18 @@ func (s *Service) indexText(file store.File) {
 		slog.Warn("text not indexed", "file", file.Filename, "err", err)
 		return
 	}
-	extract.Store(s.db, file.ID, path, file.Mime, file.Filename)
+	// The extractor picks by MIME type, and the files that need this most are
+	// the ones Moodle sent without one; what the type says is what counts here.
+	mime := file.Mime
+	switch file.DocType {
+	case "html":
+		mime = "text/html"
+	case "markdown":
+		mime = "text/markdown"
+	case "text":
+		mime = "text/plain"
+	}
+	extract.Store(s.db, file.ID, path, mime, file.Filename)
 }
 
 // repair goes over the files that are already stored and fixes what an earlier
@@ -345,7 +360,11 @@ func (s *Service) repair() error {
 		return err
 	}
 	for _, file := range files {
-		if kind := moodle.DocType(file.Mime, file.Filename); kind != file.DocType {
+		kind := moodle.DocType(file.Mime, file.Filename)
+		if kind == "other" {
+			kind = s.sniff(file)
+		}
+		if kind != file.DocType {
 			if err := store.UpdateFileType(s.db, file.ID, kind); err != nil {
 				return err
 			}
@@ -356,6 +375,35 @@ func (s *Service) repair() error {
 		}
 	}
 	return nil
+}
+
+// sniff reads the first bytes of a file Moodle handed over without a type and
+// without a usable name - a saved web page, mostly. A page one can read beats a
+// download one cannot.
+func (s *Service) sniff(file store.File) string {
+	path, err := s.files.Path(file.RelPath)
+	if err != nil {
+		return "other"
+	}
+	handle, err := os.Open(path)
+	if err != nil {
+		return "other"
+	}
+	defer handle.Close()
+
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(handle, head)
+	start := strings.ToLower(strings.TrimSpace(string(head[:n])))
+	switch {
+	case strings.HasPrefix(start, "<!doctype html"), strings.HasPrefix(start, "<html"),
+		strings.Contains(start, "<head>"), strings.Contains(start, "<meta "):
+		return "html"
+	case strings.HasPrefix(start, "%pdf"):
+		return "pdf"
+	case utf8.ValidString(start) && !strings.ContainsRune(start, 0):
+		return "text"
+	}
+	return "other"
 }
 
 func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) error {
