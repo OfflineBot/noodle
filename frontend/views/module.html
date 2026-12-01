@@ -1,7 +1,8 @@
 <header class="top">
     <h1>{{.Module.Name}}
         {{if .Module.Semester}}<span class="badge">{{.Module.Semester}}</span>{{end}}
-        {{if eq .Module.Source "manual"}}<span class="badge">manual</span>{{end}}</h1>
+        {{if eq .Module.Source "manual"}}<span class="badge">manual</span>{{end}}
+        {{if not .Module.Active}}<span class="badge past">past</span>{{end}}</h1>
     <div class="row">
         <form method="post" action="/modules/{{.Module.ID}}/delete">
             <button class="ghost">Delete module</button>

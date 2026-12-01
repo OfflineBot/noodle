@@ -17,7 +17,7 @@ func testDB(t *testing.T) *sql.DB {
 
 func seedFile(t *testing.T, db *sql.DB, text string) int {
 	t.Helper()
-	moduleID, err := UpsertModule(db, 1, "Databases", "DB", "WiSe")
+	moduleID, err := UpsertModule(db, 1, "Databases", "DB", "WiSe", true)
 	if err != nil {
 		t.Fatalf("upsert module: %v", err)
 	}

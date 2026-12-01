@@ -23,10 +23,14 @@ func TestTemplatesRender(t *testing.T) {
 
 	run := store.SyncRun{ID: 1, Trigger: "manual", Status: "ok", StartedAt: "2026-11-30 10:00:00"}
 	module := store.Module{ID: 1, CourseID: 42, Source: "moodle", Name: "Datenbanken",
-		Shortname: "DB", Semester: "WiSe 2026/2027", DescriptionMD: "# Exam\n90 min",
-		FileCount: 2, PreparedCount: 1}
+		Shortname: "DB", Semester: "WiSe 2026/2027", Active: true,
+		DescriptionMD: "# Exam\n90 min", FileCount: 2, PreparedCount: 1}
 	manual := module
 	manual.Source = "manual"
+	past := module
+	past.ID = 2
+	past.Name = "Analysis 1"
+	past.Active = false
 	archived := store.File{ID: 8, ModuleID: 1, Area: "original", Filename: "vorlesung.mp4",
 		DocType: "other", Size: 900 << 20, Version: 1, Archived: true, HasText: true,
 		ArchivedReason: "larger than 50 MB"}
@@ -40,7 +44,7 @@ func TestTemplatesRender(t *testing.T) {
 
 	shell := func(status syncsvc.Status) map[string]any {
 		return map[string]any{
-			"Modules": []store.Module{module},
+			"Modules": []store.Module{module, past},
 			"Sync":    status,
 			"Path":    "/modules/1",
 		}
@@ -90,6 +94,11 @@ func TestTemplatesRender(t *testing.T) {
 			"Module": module, "Description": Markdown(module.DescriptionMD),
 			"Tabs": tabs, "Area": tabs[0], "Files": []store.File{file},
 			"Archived": []store.File{archived}, "Edit": false,
+		})},
+		{name: "module", layout: true, data: merge(shell(idle), map[string]any{
+			"Module": past, "Description": Markdown(""),
+			"Tabs": tabs, "Area": tabs[0], "Files": []store.File{}, "Archived": []store.File{},
+			"Edit": false,
 		})},
 		{name: "module", layout: true, data: merge(shell(idle), map[string]any{
 			"Module": manual, "Description": Markdown(module.DescriptionMD),

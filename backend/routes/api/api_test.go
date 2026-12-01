@@ -43,7 +43,7 @@ func testApp(t *testing.T) *fiber.App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.UpsertModule(db, 1, "Datenbanken", "DB", "WiSe 2026/2027"); err != nil {
+	if _, err := store.UpsertModule(db, 1, "Datenbanken", "DB", "WiSe 2026/2027", true); err != nil {
 		t.Fatal(err)
 	}
 

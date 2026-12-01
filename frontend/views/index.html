@@ -25,7 +25,8 @@
     <tr>
         <td><a href="/modules/{{.ID}}">{{.Name}}</a>
             {{if .Shortname}}<span class="badge">{{.Shortname}}</span>{{end}}
-            {{if eq .Source "manual"}}<span class="badge">manual</span>{{end}}</td>
+            {{if eq .Source "manual"}}<span class="badge">manual</span>{{end}}
+            {{if not .Active}}<span class="badge past">past</span>{{end}}</td>
         <td>{{.Semester}}</td>
         <td>{{.FileCount}}</td>
         <td>{{.PreparedCount}}</td>

@@ -61,6 +61,7 @@ func (c *Client) Courses() ([]Course, error) {
 				Name:      r.Fullname,
 				Shortname: r.Shortname,
 				Semester:  r.Semester,
+				Active:    r.IsCurrent,
 			})
 		}
 		return nil

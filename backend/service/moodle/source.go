@@ -9,6 +9,9 @@ type Course struct {
 	Name      string
 	Shortname string
 	Semester  string
+	// Active is Moodle's own answer: a course with no end date or one still to
+	// come is running, everything else has ended.
+	Active bool
 }
 
 type File struct {
