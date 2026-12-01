@@ -591,3 +591,48 @@ func TestRepairReachesEndedCourses(t *testing.T) {
 		t.Fatalf("an ended course was left behind: %+v", fixed)
 	}
 }
+
+// Moodle hands some files over with no type and no extension - a saved web page
+// mostly. The first bytes say what it is.
+func TestSniffsFilesWithoutTypeOrName(t *testing.T) {
+	src := &fakeSource{
+		files: []moodle.File{
+			{Name: "Die Perversion agiler Metaphern", URL: "https://m/1/a", Modified: 1},
+			{Name: "Notizen ohne Endung", URL: "https://m/1/b", Modified: 1},
+			{Name: "Bild ohne Endung", URL: "https://m/1/c", Modified: 1},
+		},
+		bodies: map[string]string{
+			"https://m/1/a": "<!DOCTYPE html>\n<html><head><title>x</title></head><body>Normalformen</body></html>",
+			"https://m/1/b": "Deckungsbeitrag deckt die Fixkosten",
+			"https://m/1/c": "\x89PNG\r\n\x1a\n\x00\x00binär\x00",
+		},
+	}
+	service, _ := newService(t, src)
+	if _, err := service.Run("scheduler"); err != nil {
+		t.Fatal(err)
+	}
+
+	files, err := store.ListFiles(service.db, 1, areas.Original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range files {
+		got[f.Filename] = f.DocType
+	}
+	want := map[string]string{
+		"Die Perversion agiler Metaphern": "html",
+		"Notizen ohne Endung":             "text",
+		"Bild ohne Endung":                "other",
+	}
+	for name, kind := range want {
+		if got[name] != kind {
+			t.Errorf("%s = %q, want %q", name, got[name], kind)
+		}
+	}
+
+	// And what was sniffed as text is searchable, without an extraction step.
+	if hits, err := store.Search(service.db, "Normalformen", 0, 5); err != nil || len(hits) == 0 {
+		t.Fatalf("the page is not searchable: %+v %v", hits, err)
+	}
+}
