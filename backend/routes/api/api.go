@@ -46,6 +46,11 @@ func Register(r fiber.Router, h *Handler) {
 	r.Put("/general", h.putGeneral)
 	r.Get("/logs", h.listLogs)
 
+	r.Get("/users", h.listUsers)
+	r.Get("/users/:username", h.getUser)
+	r.Put("/users/:username", h.putUser)
+	r.Delete("/users/:username", h.deleteUser)
+
 	r.Get("/modules", h.listModules)
 	r.Post("/modules", h.createModule)
 	r.Get("/modules/:id", h.getModule)

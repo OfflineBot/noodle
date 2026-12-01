@@ -44,6 +44,47 @@ func (h *Handler) putGeneral(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
+// listUsers names everyone who has a document here, with its size.
+func (h *Handler) listUsers(c *fiber.Ctx) error {
+	users, err := store.ListUsers(h.DB)
+	if err != nil {
+		return fail(err)
+	}
+	return c.JSON(users)
+}
+
+// getUser returns one person's document; an unknown name is a 404, so a caller
+// can tell "nothing written yet" from "no such user".
+func (h *Handler) getUser(c *fiber.Ctx) error {
+	user, err := store.GetUser(h.DB, c.Params("username"))
+	if err != nil {
+		return fail(err)
+	}
+	return c.JSON(user)
+}
+
+// putUser writes that document and creates the user on the way.
+func (h *Handler) putUser(c *fiber.Ctx) error {
+	var body struct {
+		Markdown string `json:"markdown"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
+	}
+	user, err := store.SetUser(h.DB, c.Params("username"), body.Markdown)
+	if err != nil {
+		return fail(err)
+	}
+	return c.JSON(user)
+}
+
+func (h *Handler) deleteUser(c *fiber.Ctx) error {
+	if err := store.DeleteUser(h.DB, c.Params("username")); err != nil {
+		return fail(err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
 func (h *Handler) listLogs(c *fiber.Ctx) error {
 	entries, err := store.ListLogs(h.DB, c.QueryInt("limit"))
 	if err != nil {

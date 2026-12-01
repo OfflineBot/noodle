@@ -193,6 +193,19 @@ agent is better off looking at them with `get_file_image`. Everything an agent w
 uploads - is indexed right away, so search finds prepared content and whatever
 has been extracted so far.
 
+## Users
+
+A username, no password, and one markdown document each. Writing one creates it,
+names are unique and matched without case (`Leon` and `leon` are the same
+person), and any name is allowed as long as it carries no slash and no control
+character - the url it sits in has to survive. Names reach the database as
+parameters, never as text in a query.
+
+What goes in there is what holds for that person and not for the others: their
+semester, where they struggle, how they want to be helped. The general document
+below holds for everyone. Over REST `/api/users`, over MCP `list_users`,
+`get_user_info`, `set_user_info` and `delete_user`.
+
 ## General information
 
 One markdown document that counts for every module - exam phase, dates,

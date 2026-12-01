@@ -58,6 +58,10 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | `POST` | `/api/login` | `{password}` → `{ok, write}`, sets the cookie |
 | `POST` | `/api/logout` | clears the cookie |
 | `GET` | `/api/general` | `{markdown}` - what counts for every module, read this first |
+| `GET` | `/api/users` | the people here: username, chars, updated_at |
+| `GET` | `/api/users/{username}` | one person's markdown, 404 for an unknown name |
+| `PUT` | `/api/users/{username}` | `{markdown}` - creates the user if the name is new |
+| `DELETE` | `/api/users/{username}` | remove them with their document |
 | `PUT` | `/api/general` | `{markdown}` |
 | `GET` | `/api/areas` | the five areas: key, title, read_only, kinds, allows_files |
 | `GET` | `/api/modules` | every module, running ones first |
