@@ -45,11 +45,13 @@ func (a area) ReadOnly() bool    { return a.readOnly }
 func (a area) Kinds() []string   { return a.kinds }
 func (a area) AllowsFiles() bool { return a.allowsFiles }
 
+// Every area holds files: an exercise sheet or a practice exam arrives as a pdf
+// or a spreadsheet as often as it arrives as markdown.
 var registry = []Area{
 	area{key: Original, title: "Original", readOnly: true, allowsFiles: true},
-	area{key: Exercises, title: "Exercises"},
-	area{key: Exams, title: "Practice exams"},
-	area{key: AI, title: "AI area"},
+	area{key: Exercises, title: "Exercises", allowsFiles: true},
+	area{key: Exams, title: "Practice exams", allowsFiles: true},
+	area{key: AI, title: "AI area", allowsFiles: true},
 	area{key: Own, title: "Own content", allowsFiles: true, kinds: []string{
 		KindProfHints, KindOldExam, KindNote, KindEmail,
 	}},

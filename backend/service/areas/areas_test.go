@@ -37,3 +37,12 @@ func TestValidKind(t *testing.T) {
 		t.Fatalf("areas without a kind list take any kind: %v", err)
 	}
 }
+
+// Material arrives as a file in every area, not only in the own one.
+func TestEveryAreaTakesFiles(t *testing.T) {
+	for _, a := range All() {
+		if !a.AllowsFiles() {
+			t.Errorf("area %q takes no files", a.Key())
+		}
+	}
+}
