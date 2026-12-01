@@ -75,6 +75,9 @@ func Register(r fiber.Router, h *Handler) {
 
 	r.Get("/search", h.search)
 
+	r.Get("/export", h.exportBundle)
+	r.Post("/import", h.importBundle)
+
 	r.Get("/sync", h.syncStatus)
 	r.Post("/sync", h.runSync)
 	r.Post("/sync/error/dismiss", h.dismissSyncError)

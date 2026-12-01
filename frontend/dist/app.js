@@ -613,6 +613,16 @@ async function settings() {
         </li>`).join('')}</ul>`
         : '<p class="muted small">None. Archiving a course keeps every file and keeps it syncing, it only takes it out of the course list.</p>'}`)}
 
+    ${foldable('transfer', 'Transfer', undefined, `
+      <p class="muted small">Everything made here - prepared files, notes, people, the general
+        document - as one archive. The originals stay behind: the other side pulls those from
+        the same Moodle.</p>
+      <div class="row">
+        <a class="btn" href="/api/export" download>Export</a>
+        <label class="btn ghost">Import<input type="file" id="import" accept=".zip" hidden></label>
+      </div>
+      <p class="muted small" id="import-note"></p>`)}
+
     ${foldable('mcp', 'MCP', undefined, `
       <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="cmd">Copy</button></div>
       <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
@@ -732,6 +742,24 @@ async function settings() {
     e.preventDefault()
     const name = e.target.username.value.trim()
     if (name) editPerson(name)
+  }
+
+  // Importing merges: a course is matched by its Moodle id, a file by its name.
+  const picker = document.getElementById('import')
+  picker.onchange = async () => {
+    const note = document.getElementById('import-note')
+    if (!picker.files.length) return
+    note.textContent = 'Reading…'
+    const form = new FormData()
+    form.append('file', picker.files[0])
+    const res = await fetch('/api/import', { method: 'POST', body: form })
+    const out = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      note.textContent = out.error || res.statusText
+      return
+    }
+    note.textContent = `${out.modules} courses · ${out.added} added · ${out.updated} updated` +
+      ` · ${out.skipped} skipped · ${out.users} people`
   }
 
   const snippets = { cmd, rules, trusting, desktop }

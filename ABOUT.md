@@ -204,6 +204,20 @@ that Moodle hands over inline - strips the markup and keeps it as
 page". It is text already, so it is searchable at once, unlike a pdf. Taken off
 the page again, the file goes with it.
 
+## Two instances
+
+Two noodle instances that pull from the same Moodle hold the same originals, so
+only the work made on top of them has to travel: `GET /api/export` hands out the
+prepared files, the own notes, the people and the general document as one zip,
+and `POST /api/import` merges such a zip into the other side. Both need the
+token. A course is matched by its Moodle id - the same number on both sides - a
+module made by hand by its name, and a file by its name within an area: the
+same file is replaced, a new one added, an identical one left alone. Nothing is
+deleted, and a course the other side does not have is counted as skipped rather
+than invented, because a course it cannot sync is a course it cannot fill. The
+sources a prepared file names travel as file names and are looked up again on
+arrival, so "made from this original" survives the move.
+
 ## Limits of the sync
 
 The schedule runs at least 30 minutes apart - a run takes minutes, little
