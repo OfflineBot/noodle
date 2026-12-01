@@ -529,7 +529,10 @@ async function settings() {
     api('/moodle'), api('/sync'), api('/mcp'), api('/settings'),
     api('/users'), api('/logs?limit=30'), api('/stats'), api('/modules'),
   ])
-  const archived = modules.filter((m) => m.archived)
+  // Everything that is not in the sidebar: put aside by hand, or ended by
+  // Moodle. Without the second half, a course Moodle has finished stood in no
+  // list at all and was reachable only by its address.
+  const archived = modules.filter((m) => m.archived || !m.active)
   const cmd = `claude mcp add --transport http noodle ${location.origin}/mcp --header "Authorization: Bearer ${mcp.token}"`
   // The desktop app reads a config file and speaks plain http through mcp-remote.
   const desktop = JSON.stringify({
@@ -603,15 +606,16 @@ async function settings() {
       </form>
       <p class="muted small">One markdown document each, for what holds for that person only.</p>`)}
 
-    ${foldable('archive', 'Archived courses', archived.length, `
+    ${foldable('archive', 'Archived and past courses', archived.length, `
       ${archived.length ? `<ul class="people">${archived.map((m) => `
         <li>
           <a href="#/k/${m.id}">${esc(short(m.name))}</a>
           <span class="muted small">${m.file_count} files${m.active ? '' : ' · ended'}</span>
           <span class="spacer"></span>
-          <button class="link" data-unarchive="${m.id}">Unarchive</button>
+          ${m.archived ? `<button class="link" data-unarchive="${m.id}">Unarchive</button>` : ''}
         </li>`).join('')}</ul>`
-        : '<p class="muted small">None. Archiving a course keeps every file and keeps it syncing, it only takes it out of the course list.</p>'}`)}
+        : '<p class="muted small">None. Archiving a course keeps every file and keeps it syncing, it only takes it out of the course list.</p>'}
+      <p class="muted small">A course Moodle has ended keeps everything it had; it is not pulled again.</p>`)}
 
     ${foldable('transfer', 'Transfer', undefined, `
       <p class="muted small">Everything made here - prepared files, notes, people, the general
