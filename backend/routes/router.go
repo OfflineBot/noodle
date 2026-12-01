@@ -37,7 +37,21 @@ type Deps struct {
 func Register(app *fiber.App, d Deps) {
 	app.Get("/healthz", func(c *fiber.Ctx) error { return c.SendString("ok") })
 
-	rateLimit := limiter.New(limiter.Config{Max: 120, Expiration: time.Minute})
+	rateLimit := limiter.New(limiter.Config{
+		Max:        120,
+		Expiration: time.Minute,
+		// Behind the Cloudflare tunnel every request arrives from the same
+		// container, so the socket address would put every visitor and every
+		// agent into one bucket of 120 per minute. The tunnel sets
+		// CF-Connecting-IP; a spoofed value only buys a bucket of its own,
+		// which is no worse than one bucket for all.
+		KeyGenerator: func(c *fiber.Ctx) string {
+			if ip := c.Get("CF-Connecting-IP"); ip != "" {
+				return ip
+			}
+			return c.IP()
+		},
+	})
 
 	// A frontend of its own runs on another origin and sends its session token.
 	if len(d.Cfg.CORSOrigins) > 0 {

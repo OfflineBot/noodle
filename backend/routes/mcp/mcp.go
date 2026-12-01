@@ -90,7 +90,9 @@ Every area of a module holds files:
 
 A module carries active=true while Moodle still runs the course; a course that
 has ended keeps all its material but is marked active=false, so prefer the active
-ones unless the user asks about an earlier semester.
+ones unless the user asks about an earlier semester. archived=true means the
+user folded that module away in their own interface: it still syncs and is still
+yours to read, it is only out of their way.
 
 One markdown document counts for every module, get_general_info and
 set_general_info: exam phase, dates, priorities. Read it first.
