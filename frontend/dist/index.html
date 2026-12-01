@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Noodle</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍜</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a href="#/" class="logo">🍜 Noodle</a>
+    <a href="#/settings" class="gear" title="Einstellungen">⚙</a>
+  </header>
+  <main id="app"></main>
+
+  <dialog id="viewer">
+    <div class="viewer-bar">
+      <button id="viewer-close" title="Schließen (Esc)">✕</button>
+      <a id="viewer-download" download>Download</a>
+      <button id="viewer-edit" class="link" hidden>Bearbeiten</button>
+      <strong id="viewer-title"></strong>
+    </div>
+    <div id="viewer-body"></div>
+  </dialog>
+
+  <script src="vendor/marked.min.js"></script>
+  <script src="vendor/purify.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

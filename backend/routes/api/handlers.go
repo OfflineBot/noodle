@@ -436,3 +436,12 @@ func (h *Handler) runSync(c *fiber.Ctx) error {
 	}
 	return c.Status(fiber.StatusAccepted).JSON(fiber.Map{"started": true})
 }
+
+// mcpTokens lets the settings page show a ready MCP setup. Only a caller with
+// full access gets them, otherwise the read token could read the write token.
+func (h *Handler) mcpTokens(c *fiber.Ctx) error {
+	if full, _ := c.Locals(FullAccess).(bool); !full {
+		return fiber.NewError(fiber.StatusForbidden, "needs the write token or a session")
+	}
+	return c.JSON(fiber.Map{"read_token": h.ReadToken, "write_token": h.WriteToken})
+}

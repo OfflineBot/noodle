@@ -4,8 +4,8 @@ Self hosted exam preparation: pull Moodle courses, keep the originals untouched,
 prepare them per module, and expose everything to AI agents.
 
 **The backend is an API and nothing else**: REST under `/api`, MCP under `/mcp`.
-The interface lives in `frontend/`, which is empty and the only folder a frontend
-developer touches - see `frontend/README.md` for the contract. A build in
+The interface lives in `frontend/`, the only folder a frontend developer touches -
+see `frontend/README.md` for the contract. A build in
 `frontend/dist` is served by the backend; a frontend running somewhere else talks
 to the API with `DS_CORS_ORIGINS` set.
 
@@ -40,7 +40,7 @@ backend/
     api/                REST endpoints
     mcp/                MCP server and its tools
   libs/                 local clones of external libs, git ignored
-frontend/               empty, for a frontend of its own; dist/ is served
+frontend/               the interface; dist/ is served as is, no build step
 ```
 
 The Moodle library is an ordinary module dependency

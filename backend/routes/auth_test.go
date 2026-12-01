@@ -157,3 +157,28 @@ func TestCORSAllowsTheConfiguredOrigin(t *testing.T) {
 		t.Fatalf("allow credentials = %q", got)
 	}
 }
+
+// A session from before a password change is unknown: 401, so the frontend
+// shows its login again instead of an error.
+func TestStaleSessionIsUnauthorized(t *testing.T) {
+	app := testApp(t)
+	stale := map[string]string{"Cookie": sessionCookie + "=old-session"}
+	if status, _ := call(t, app, http.MethodGet, "/api/modules", stale, ""); status != http.StatusUnauthorized {
+		t.Fatalf("stale session = %d", status)
+	}
+}
+
+// The settings page shows the MCP tokens; the read token must never reach
+// the write token through it.
+func TestMCPTokensNeedFullAccess(t *testing.T) {
+	app := testApp(t)
+	read := map[string]string{"Authorization": "Bearer read"}
+	if status, _ := call(t, app, http.MethodGet, "/api/mcp", read, ""); status != http.StatusForbidden {
+		t.Fatalf("read token = %d", status)
+	}
+	session := map[string]string{"Cookie": sessionCookie + "=" + sessionToken(hash("pw"))}
+	status, raw := call(t, app, http.MethodGet, "/api/mcp", session, "")
+	if status != http.StatusOK || !strings.Contains(string(raw), `"write_token":"write"`) {
+		t.Fatalf("session = %d %s", status, raw)
+	}
+}
