@@ -43,7 +43,7 @@ function login() {
     <div class="login">
       <h1>🍜 Noodle</h1>
       <form>
-        <input type="password" name="password" placeholder="Token" autofocus required>
+        <input type="password" name="password" placeholder="Passwort" autofocus required>
         <button class="btn">Anmelden</button>
         <p class="err"></p>
       </form>
@@ -55,7 +55,7 @@ function login() {
       await api('/login', { method: 'POST', body: { password: form.password.value } })
       route()
     } catch (err) {
-      form.querySelector('.err').textContent = 'Falscher Token'
+      form.querySelector('.err').textContent = 'Falsches Passwort'
     }
   }
 }

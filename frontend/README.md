@@ -56,7 +56,7 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | | | |
 |---|---|---|
 | `GET` | `/api/session` | `{ok, write}` - whether this caller may write |
-| `POST` | `/api/login` | `{token}` → `{ok, write}`, sets the cookie |
+| `POST` | `/api/login` | `{password}` → `{ok, write}`, sets the cookie |
 | `POST` | `/api/logout` | clears the cookie |
 | `GET` | `/api/general` | `{markdown}` - what counts for every module, read this first |
 | `PUT` | `/api/general` | `{markdown}` |
