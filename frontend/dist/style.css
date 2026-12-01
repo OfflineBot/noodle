@@ -126,10 +126,18 @@ aside {
   overflow: hidden;
 }
 
+.brand img {
+  border-radius: 7px;
+  display: block;
+}
+
 .brand {
+  align-items: center;
   color: var(--mauve);
+  display: flex;
   font-size: 19px;
   font-weight: 700;
+  gap: .5rem;
   letter-spacing: .04em;
   padding: 0 .3rem;
 }
