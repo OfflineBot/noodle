@@ -13,6 +13,7 @@ import (
 
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
 	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 )
 
@@ -30,6 +31,8 @@ type Deps struct {
 	Files   *filestore.Store
 	Content *content.Service
 	Sync    *syncsvc.Service
+	Account *moodle.Account
+	Moodle  *moodle.Client
 	// DefaultInterval is the sync interval from the configuration file.
 	DefaultInterval time.Duration
 	// Authorize maps a bearer token to the role it may act in.
@@ -105,6 +108,11 @@ finds what has already been extracted or written, and extract_text opens up an
 original the first time. A file with big=true is above max_file_mb (see
 get_settings), so weigh it before extracting. A subject that has no Moodle course
 gets a module with create_module.
+
+The sync is yours to trigger too: start_sync pulls from Moodle and get_sync_status
+says how far it is. get_moodle_status and check_moodle_connection tell you
+whether the connection works at all, and get_logs says what went wrong. Setting
+up that connection is the user's job - no tool here takes a password.
 
 Learning progress is not tracked: keep quizzes and exercise questions as markdown
 files and run the practice in conversation.`

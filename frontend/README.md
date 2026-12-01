@@ -88,6 +88,13 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | `DELETE` | `/api/moodle` | drops the connection |
 | `GET` | `/api/logs?limit=` | the stored log, newest first |
 
+## MCP, for comparison
+
+Agents use `/mcp` with the read or write token and have the same reach, minus the
+Moodle credentials: they can read everything, write files, modules and the general
+document, trigger a sync, check the connection and read the log. Setting up the
+Moodle connection stays a job for the frontend.
+
 ## What the data looks like
 
 A module: `id, course_id, source (moodle|manual), name, shortname, semester,

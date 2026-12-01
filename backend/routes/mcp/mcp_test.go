@@ -47,12 +47,15 @@ func testHandler(t *testing.T) http.Handler {
 
 	contentService := content.New(db, files)
 	syncService := syncsvc.New(db, stubSource{}, files)
+	account := moodle.NewAccount(db, "write")
 
 	return Handler(Deps{
 		DB:              db,
 		Files:           files,
 		Content:         contentService,
 		Sync:            syncService,
+		Account:         account,
+		Moodle:          moodle.NewClient(account),
 		Version:         "test",
 		DefaultInterval: 30 * time.Minute,
 		Authorize: func(token string) Role {
@@ -176,6 +179,45 @@ func TestWriteMarkdownFileThroughMCP(t *testing.T) {
 	text := response["result"].(map[string]any)["structuredContent"].(map[string]any)["text"]
 	if text != "## Topics" {
 		t.Fatalf("text = %v", text)
+	}
+}
+
+// An agent may run the sync and ask how it went, but never set credentials.
+func TestSyncAndStatusToolsOverMCP(t *testing.T) {
+	handler := testHandler(t)
+
+	_, response := post(t, handler, "read", `{"jsonrpc":"2.0","id":20,"method":"tools/call","params":
+		{"name":"get_sync_status","arguments":{}}}`)
+	status := response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if status["running"] != false {
+		t.Fatalf("sync status = %v", status)
+	}
+
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":21,"method":"tools/call","params":
+		{"name":"get_moodle_status","arguments":{}}}`)
+	moodleStatus := response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if moodleStatus["configured"] != false {
+		t.Fatalf("moodle status = %v", moodleStatus)
+	}
+	if _, leaked := moodleStatus["username"]; leaked {
+		t.Fatal("the moodle user must not be reported")
+	}
+
+	// Starting a sync is a write, and it is answered at once.
+	if _, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":22,"method":"tools/call","params":
+		{"name":"start_sync","arguments":{}}}`); response["error"] == nil {
+		t.Fatal("a read token must not start a sync")
+	}
+	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":23,"method":"tools/call","params":
+		{"name":"start_sync","arguments":{}}}`)
+	if response["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("start_sync failed: %v", response["result"])
+	}
+
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":24,"method":"tools/call","params":
+		{"name":"get_logs","arguments":{"limit":5}}}`)
+	if _, ok := response["result"].(map[string]any)["structuredContent"].(map[string]any)["logs"]; !ok {
+		t.Fatalf("get_logs = %v", response["result"])
 	}
 }
 

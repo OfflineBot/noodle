@@ -7,6 +7,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
+	"github.com/OfflineBot/noodle/backend/service/moodle"
+	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
@@ -104,6 +106,41 @@ func addReadTools(server *sdk.Server, d Deps) {
 		return nil, struct {
 			Files []store.File `json:"files"`
 		}{Files: files}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "get_sync_status",
+		Description: "Is a sync running, what is it doing right now, when does the next one " +
+			"start, and how did the last one go. A Moodle run takes minutes, so check this " +
+			"instead of waiting.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, syncsvc.Status, error) {
+		status, err := d.Sync.Status(d.DefaultInterval)
+		return nil, status, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "get_moodle_status",
+		Description: "Whether a Moodle connection is set up and where it points, plus the " +
+			"last error it ran into. Never the username or the password: those are entered " +
+			"by the user, not here.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, moodle.Status, error) {
+		status, err := d.Account.Status()
+		return nil, status, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "get_logs",
+		Description: "The application log, newest first: what the syncs did and what went " +
+			"wrong. Use it when something is missing and the reason is not obvious.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		Limit int `json:"limit,omitempty" jsonschema:"how many entries, 200 by default"`
+	}) (*sdk.CallToolResult, struct {
+		Logs []store.LogEntry `json:"logs"`
+	}, error) {
+		entries, err := store.ListLogs(d.DB, in.Limit)
+		return nil, struct {
+			Logs []store.LogEntry `json:"logs"`
+		}{Logs: entries}, err
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
