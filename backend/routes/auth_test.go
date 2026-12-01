@@ -255,3 +255,22 @@ func TestRateLimitCountsPerVisitor(t *testing.T) {
 		t.Fatalf("the same visitor must count down: %q then %q", first, again)
 	}
 }
+
+// A single file is open to read, a whole module as one zip is not.
+func TestZipNeedsTheToken(t *testing.T) {
+	app := testApp(t)
+
+	if status, raw := call(t, app, http.MethodGet, "/api/modules/1/zip", nil, ""); status != http.StatusForbidden {
+		t.Fatalf("zip without the token = %d %s", status, raw)
+	}
+	// With the token it gets as far as looking the module up, which here is not
+	// there - the point is that it is no longer refused for the credential.
+	token := map[string]string{"Authorization": "Bearer secret"}
+	if status, _ := call(t, app, http.MethodGet, "/api/modules/1/zip", token, ""); status == http.StatusForbidden {
+		t.Fatal("the token must get past the guard")
+	}
+	session := map[string]string{"Cookie": sessionCookie + "=" + sessionToken(hash("pw"))}
+	if status, _ := call(t, app, http.MethodGet, "/api/modules/1/zip", session, ""); status == http.StatusForbidden {
+		t.Fatal("the website session must get past the guard")
+	}
+}

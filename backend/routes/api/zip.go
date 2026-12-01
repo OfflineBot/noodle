@@ -20,7 +20,12 @@ import (
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 // zipModule streams every file of a module as one zip, a folder per area.
+// Reading single files is open, but handing out a whole course in one request is
+// not: this one needs the token, or the session the website password opens.
 func (h *Handler) zipModule(c *fiber.Ctx) error {
+	if full, _ := c.Locals(FullAccess).(bool); !full {
+		return fiber.NewError(fiber.StatusForbidden, "needs the token")
+	}
 	moduleID, err := id(c)
 	if err != nil {
 		return err

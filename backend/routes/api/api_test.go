@@ -54,6 +54,8 @@ func testApp(t *testing.T) *fiber.App {
 		readOnly := c.Method() == fiber.MethodGet || c.Method() == fiber.MethodHead
 		switch {
 		case token == "write":
+			// Mirrors the real middleware: the token means full access.
+			c.Locals(FullAccess, true)
 			return c.Next()
 		case token == "read" && readOnly:
 			return c.Next()
