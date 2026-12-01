@@ -222,6 +222,14 @@ func (s *Service) sync() (Stats, error) {
 			return stats, err
 		}
 	}
+	// What was downloaded once is judged again, for every module: an older
+	// version read a type off a MIME type alone and left text out of the index,
+	// and an ended course never reaches the loop above, so nothing would ever
+	// correct it. None of this touches Moodle - the files are already here.
+	if err := s.repair(); err != nil {
+		return stats, err
+	}
+
 	// Every module carries the file about its exam, the ended courses included:
 	// those are the ones whose old exams one studies. They never reach the loop
 	// above, which pulls only what Moodle still runs.
@@ -325,6 +333,29 @@ func (s *Service) indexText(file store.File) {
 		return
 	}
 	extract.Store(s.db, file.ID, path, file.Mime, file.Filename)
+}
+
+// repair goes over the files that are already stored and fixes what an earlier
+// version of this decided: a document type read from a MIME type that Moodle
+// did not send, and text that never reached the search index although the file
+// is text.
+func (s *Service) repair() error {
+	files, err := store.FindFiles(s.db, store.FileFilter{Area: areas.Original})
+	if err != nil {
+		return err
+	}
+	for _, file := range files {
+		if kind := moodle.DocType(file.Mime, file.Filename); kind != file.DocType {
+			if err := store.UpdateFileType(s.db, file.ID, kind); err != nil {
+				return err
+			}
+			file.DocType = kind
+		}
+		if !file.HasText {
+			s.indexText(file)
+		}
+	}
+	return nil
 }
 
 func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) error {
