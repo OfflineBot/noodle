@@ -70,7 +70,7 @@ h1 { font-size: 24px; margin: 0 0 4px; }
 .tile:hover { border-color: var(--accent); transform: translateY(-2px); }
 .tile .name { font-weight: 600; }
 .tile { position: relative; }
-.tile .move {
+.tile .more {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -80,12 +80,35 @@ h1 { font-size: 24px; margin: 0 0 4px; }
   border-radius: 6px;
   background: none;
   color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
   cursor: pointer;
-  opacity: 0;
 }
-.tile:hover .move { opacity: 1; }
-@media (hover: none) { .tile .move { opacity: 1; } }
-.tile .move:hover { background: var(--bg); color: var(--accent); }
+.tile .more:hover { background: var(--bg); color: var(--text); }
+.tile .menu {
+  position: absolute;
+  top: 40px;
+  right: 8px;
+  z-index: 1;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+}
+.tile .menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  font-size: 14px;
+  cursor: pointer;
+}
+.tile .menu button:hover { background: var(--bg); }
 .shelf { margin-top: 32px; }
 .shelf summary { color: var(--muted); cursor: pointer; margin-bottom: 14px; font-size: 14px; }
 .shelf .tile { opacity: .7; }
@@ -285,3 +308,15 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .login { max-width: 300px; margin: 15vh auto 0; text-align: center; }
 .login form { display: grid; gap: 10px; margin-top: 20px; }
 .login .btn { justify-self: stretch; }
+
+.card h2 .link {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+#general-form { padding: 0; height: auto; }
+#general-form textarea { min-height: 300px; }
