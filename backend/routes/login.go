@@ -11,25 +11,31 @@ import (
 // registerLogin mounts what is reachable without a token: handing in the token
 // to unlock writing, and dropping it again.
 func registerLogin(app *fiber.App, cfg config.Config, rateLimitLogin fiber.Handler) {
-	// Reading needs nothing; this is where a frontend hands in the token for
-	// everything else and gets it back as a cookie. "password" is taken as
-	// well, because that is what a login form calls its field.
+	// Reading needs nothing; this is where the website hands in its password
+	// and gets a session that may write. The token works here as well, for a
+	// client that has that instead.
 	app.Post("/api/login", rateLimitLogin, func(c *fiber.Ctx) error {
 		var body struct {
-			Token    string `json:"token"`
 			Password string `json:"password"`
+			Token    string `json:"token"`
 		}
 		if err := c.BodyParser(&body); err != nil {
 			return fiber.NewError(fiber.StatusBadRequest, "invalid body")
 		}
-		given := body.Token
+		given := body.Password
 		if given == "" {
-			given = body.Password
+			given = body.Token
 		}
-		if given == "" || !sameSecret(given, cfg.Token) {
-			return fiber.NewError(fiber.StatusUnauthorized, "wrong token")
+		switch {
+		case given == "":
+			return fiber.NewError(fiber.StatusUnauthorized, "password required")
+		case sameSecret(given, cfg.FrontendPassword):
+			setSession(c, sessionToken(hash(cfg.FrontendPassword)))
+		case sameSecret(given, cfg.Token):
+			setSession(c, cfg.Token)
+		default:
+			return fiber.NewError(fiber.StatusUnauthorized, "wrong password")
 		}
-		setSession(c, cfg.Token)
 		return c.JSON(fiber.Map{"ok": true, "write": true})
 	})
 

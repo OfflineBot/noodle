@@ -96,6 +96,12 @@ NOODLE_DEPLOY_HOST=<ssh host> NOODLE_APP_UUID=<coolify app uuid> scripts/redeplo
 
 ## Configuration
 
+The deployment needs three values in its environment: `DS_TOKEN`,
+`DS_FRONTEND_PASSWORD` and `CLOUDFLARE_TUNNEL_TOKEN`. Everything else has a
+default in the image: address, data directory, frontend directory, timezone, log
+level and the initial sync interval. The Moodle url, username and password are
+entered through the API and live in the database.
+
 `backend/config.json` (see `config.example.json`), every field overridable by
 environment variable:
 
@@ -105,11 +111,11 @@ environment variable:
 | `data_dir` | `DS_DATA_DIR` | `./data` |
 | `frontend_dir` | `DS_FRONTEND_DIR` | `../frontend/dist` (a built frontend, if any) |
 | `token` | `DS_TOKEN` | – (required; `DS_WRITE_TOKEN` is still read as its former name) |
+| `frontend_password` | `DS_FRONTEND_PASSWORD` | – (required) |
 | `sync_interval_minutes` | `DS_SYNC_INTERVAL_MINUTES` | `30` |
 | `log_level` | `DS_LOG_LEVEL` | `info` |
 | `cors_origins` | `DS_CORS_ORIGINS` | – (origins a frontend of its own may call from) |
 | – | `TZ` | `Europe/Berlin` (times on the pages) |
-| `moodle.base_url` | `DS_MOODLE_BASE_URL` | – (only prefills the settings form) |
 
 The sync interval can also be changed at runtime on the settings page, via
 `PUT /api/settings` or with the MCP tool `set_settings`; that value is stored in
@@ -140,13 +146,14 @@ agent can test the connection and read its status, nothing more.
 
 ## Security
 
-- No user accounts and one secret: the token. Reading needs nothing, changing
-  anything needs the token.
-- `GET` and `HEAD` under `/api` are open. Every other method needs the token, as
-  `Authorization: Bearer <token>` or as the cookie `POST /api/login` sets. A
-  token that is present but wrong is a 401, also on a read, so a frontend asks
-  for it again. On MCP a request without a token gets the reading tools and the
-  token adds the writing ones.
+- No user accounts and two secrets: the **token** for agents and the API, and the
+  **website password**, which opens a session that may write just as much. Reading
+  needs neither.
+- `GET` and `HEAD` under `/api` are open. Every other method needs the token as
+  `Authorization: Bearer <token>`, or the session cookie `POST /api/login` sets
+  from the website password. A credential that is present but wrong is a 401,
+  also on a read, so a frontend asks again. On MCP a request without a token gets
+  the reading tools and the token adds the writing ones.
 - **Reading is open to whoever reaches the server.** Behind a public hostname
   that means the course material is public; put the instance behind a tunnel
   with access control if that is not wanted.
@@ -286,9 +293,9 @@ belongs to the frontend. `frontend/README.md` holds the whole contract: logging
 in, the endpoint table, the shape of a module and a file, and the Dockerfile
 stage for bundling a build into the image.
 
-Short version: reading needs nothing at all. For everything else the frontend
-sends the token as `Authorization: Bearer <token>`, or hands it to
-`POST /api/login` once and relies on the cookie that sets. `GET /api/session`
+Short version: reading needs nothing at all. For everything else a frontend
+hands the website password to `POST /api/login` once and relies on the cookie
+that sets, or sends the token as `Authorization: Bearer <token>`. `GET /api/session`
 answers `{"write": true}` while the caller may write, and a frontend on another
 origin has to be listed in `cors_origins` / `DS_CORS_ORIGINS`.
 

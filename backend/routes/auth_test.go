@@ -40,9 +40,10 @@ func testApp(t *testing.T) *fiber.App {
 		t.Fatal(err)
 	}
 	cfg := config.Config{
-		Token:       "secret",
-		FrontendDir: t.TempDir(),
-		CORSOrigins: []string{"http://localhost:5173"},
+		Token:            "secret",
+		FrontendPassword: "pw",
+		FrontendDir:      t.TempDir(),
+		CORSOrigins:      []string{"http://localhost:5173"},
 	}
 	account := moodle.NewAccount(db, cfg.Token)
 	app := fiber.New()
@@ -101,11 +102,12 @@ func TestReadingIsOpenAndWritingNeedsTheToken(t *testing.T) {
 	}
 }
 
-// The login hands the token in once and gets it back as a cookie.
-func TestLoginTakesTheTokenAndSetsTheCookie(t *testing.T) {
+// The website logs in with its password and writes through the session; the
+// token is a second way in, for a client that holds that instead.
+func TestLoginTakesThePasswordAndSetsTheCookie(t *testing.T) {
 	app := testApp(t)
 
-	status, raw := call(t, app, http.MethodPost, "/api/login", nil, `{"token":"secret"}`)
+	status, raw := call(t, app, http.MethodPost, "/api/login", nil, `{"password":"pw"}`)
 	if status != http.StatusOK {
 		t.Fatalf("login = %d %s", status, raw)
 	}
@@ -116,20 +118,20 @@ func TestLoginTakesTheTokenAndSetsTheCookie(t *testing.T) {
 	if err := json.Unmarshal(raw, &out); err != nil || !out.OK || !out.Write {
 		t.Fatalf("login body = %s (%v)", raw, err)
 	}
-	// A login form calls its field "password", which is taken as well.
-	if status, _ = call(t, app, http.MethodPost, "/api/login", nil, `{"password":"secret"}`); status != http.StatusOK {
-		t.Fatalf("password field = %d", status)
+	// The token works at this door too.
+	if status, _ = call(t, app, http.MethodPost, "/api/login", nil, `{"token":"secret"}`); status != http.StatusOK {
+		t.Fatalf("token at the login = %d", status)
 	}
-	cookie := map[string]string{"Cookie": "ds_session=secret"}
-	if status, _ = call(t, app, http.MethodPut, "/api/general", cookie, `{"markdown":"y"}`); status != http.StatusNoContent {
-		t.Fatalf("writing with the cookie = %d", status)
+	session := map[string]string{"Cookie": sessionCookie + "=" + sessionToken(hash("pw"))}
+	if status, _ = call(t, app, http.MethodPut, "/api/general", session, `{"markdown":"y"}`); status != http.StatusNoContent {
+		t.Fatalf("writing with the session = %d", status)
 	}
 }
 
-func TestLoginRefusesAWrongToken(t *testing.T) {
+func TestLoginRefusesAWrongPassword(t *testing.T) {
 	app := testApp(t)
-	if status, _ := call(t, app, http.MethodPost, "/api/login", nil, `{"token":"nope"}`); status != http.StatusUnauthorized {
-		t.Fatalf("wrong token = %d", status)
+	if status, _ := call(t, app, http.MethodPost, "/api/login", nil, `{"password":"nope"}`); status != http.StatusUnauthorized {
+		t.Fatalf("wrong password = %d", status)
 	}
 	wrong := map[string]string{"Authorization": "Bearer nope"}
 	if status, _ := call(t, app, http.MethodGet, "/api/modules", wrong, ""); status != http.StatusUnauthorized {
@@ -172,7 +174,7 @@ func TestMCPTokenNeedsFullAccess(t *testing.T) {
 	if status, _ := call(t, app, http.MethodGet, "/api/mcp", nil, ""); status != http.StatusForbidden {
 		t.Fatalf("without the token = %d", status)
 	}
-	session := map[string]string{"Cookie": sessionCookie + "=secret"}
+	session := map[string]string{"Cookie": sessionCookie + "=" + sessionToken(hash("pw"))}
 	status, raw := call(t, app, http.MethodGet, "/api/mcp", session, "")
 	if status != http.StatusOK || !strings.Contains(string(raw), `"token":"secret"`) {
 		t.Fatalf("with the token = %d %s", status, raw)

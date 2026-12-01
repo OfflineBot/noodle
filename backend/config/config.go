@@ -10,12 +10,6 @@ import (
 	"time"
 )
 
-// Moodle holds only what is not a credential: username and password are entered
-// in the frontend and live in the database.
-type Moodle struct {
-	BaseURL string `json:"base_url"`
-}
-
 type Config struct {
 	Addr    string `json:"addr"`
 	DataDir string `json:"data_dir"`
@@ -24,6 +18,9 @@ type Config struct {
 	// WriteToken is the former name of Token, still read so a deployment keeps
 	// working until its environment is updated.
 	WriteToken string `json:"write_token"`
+	// FrontendPassword logs in on the website; the session it opens may write
+	// just like the token, without being the token.
+	FrontendPassword string `json:"frontend_password"`
 	// FrontendDir is where a built frontend lies, if one is served from here.
 	FrontendDir     string        `json:"frontend_dir"`
 	SyncInterval    time.Duration `json:"-"`
@@ -32,7 +29,6 @@ type Config struct {
 	// CORSOrigins are the origins a frontend of its own may call the API from;
 	// empty means same origin only.
 	CORSOrigins []string `json:"cors_origins"`
-	Moodle      Moodle   `json:"moodle"`
 }
 
 func Default() Config {
@@ -66,10 +62,10 @@ func Load(path string) (Config, error) {
 	envString("DS_DATA_DIR", &cfg.DataDir)
 	envString("DS_TOKEN", &cfg.Token)
 	envString("DS_WRITE_TOKEN", &cfg.WriteToken)
+	envString("DS_FRONTEND_PASSWORD", &cfg.FrontendPassword)
 	envString("DS_FRONTEND_DIR", &cfg.FrontendDir)
 	envString("DS_LOG_LEVEL", &cfg.LogLevel)
 	envList("DS_CORS_ORIGINS", &cfg.CORSOrigins)
-	envString("DS_MOODLE_BASE_URL", &cfg.Moodle.BaseURL)
 	envInt("DS_SYNC_INTERVAL_MINUTES", &cfg.SyncIntervalMin)
 
 	if cfg.Token == "" {
@@ -82,6 +78,9 @@ func Load(path string) (Config, error) {
 func (c Config) validate() error {
 	if c.Token == "" {
 		return errors.New("token must be set (DS_TOKEN)")
+	}
+	if c.FrontendPassword == "" {
+		return errors.New("frontend_password must be set (DS_FRONTEND_PASSWORD)")
 	}
 	if c.SyncIntervalMin < 1 {
 		return errors.New("sync_interval_minutes must be at least 1")
