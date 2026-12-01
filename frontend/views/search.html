@@ -1,6 +1,13 @@
 <header class="top">
     <h1>Search: {{.Query}}</h1>
-    <span class="muted">{{len .Hits}} hits</span>
+    <div class="row">
+        <span class="muted">{{len .Hits}} hits</span>
+        {{if .Archive}}
+        <a class="ghost-link" href="/search?q={{.Query}}">without archive</a>
+        {{else}}
+        <a class="ghost-link" data-key="a" href="/search?q={{.Query}}&archive=1">with archive <kbd>a</kbd></a>
+        {{end}}
+    </div>
 </header>
 
 {{if .Hits}}
@@ -11,7 +18,7 @@
     <tr>
         <td><a href="/modules/{{.ModuleID}}?area={{.Area}}">#{{.ModuleID}}</a></td>
         <td><span class="badge">{{.Area}}</span></td>
-        <td><a href="/files/{{.FileID}}/text">{{.Filename}}</a></td>
+        <td><a href="/files/{{.FileID}}/text">{{.Filename}}</a>{{if .Archived}}<span class="badge">archive</span>{{end}}</td>
         <td class="muted">{{.Snippet}}</td>
     </tr>
     {{end}}

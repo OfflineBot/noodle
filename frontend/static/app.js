@@ -22,6 +22,11 @@ document.addEventListener('keydown', (event) => {
     }
 });
 
+// A chip applies at once: one click instead of click plus save.
+document.querySelectorAll('[data-submit]').forEach((input) => {
+    input.addEventListener('change', () => input.form?.requestSubmit());
+});
+
 // Live preview for the markdown editor: the server renders what is typed.
 const editor = document.querySelector('[data-preview]');
 const preview = document.querySelector('[data-preview-target]');

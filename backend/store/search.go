@@ -12,11 +12,13 @@ type SearchHit struct {
 	FileID   int    `json:"file_id"`
 	Filename string `json:"filename"`
 	Snippet  string `json:"snippet"`
+	Archived bool   `json:"archived"`
 }
 
 // Search runs a full text search over the text of all files, originals and
-// prepared ones alike. moduleID 0 searches all modules.
-func Search(db *sql.DB, query string, moduleID, limit int) ([]SearchHit, error) {
+// prepared ones alike. moduleID 0 searches all modules; archived files stay out
+// unless includeArchived asks for them.
+func Search(db *sql.DB, query string, moduleID, limit int, includeArchived bool) ([]SearchHit, error) {
 	match := ftsQuery(query)
 	if match == "" {
 		return nil, nil
@@ -25,12 +27,16 @@ func Search(db *sql.DB, query string, moduleID, limit int) ([]SearchHit, error) 
 		limit = 25
 	}
 
-	sqlText := `SELECT module_id, area, ref_id, title,
-			snippet(search_index, 1, '', '', ' … ', 12)
-		FROM search_index WHERE search_index MATCH ?`
+	sqlText := `SELECT i.module_id, i.area, i.ref_id, i.title,
+			snippet(search_index, 1, '', '', ' … ', 12), f.archived
+		FROM search_index i JOIN files f ON f.id = i.ref_id
+		WHERE search_index MATCH ?`
 	args := []any{match}
+	if !includeArchived {
+		sqlText += ` AND f.archived = 0`
+	}
 	if moduleID != 0 {
-		sqlText += ` AND module_id = ?`
+		sqlText += ` AND i.module_id = ?`
 		args = append(args, moduleID)
 	}
 	sqlText += ` ORDER BY rank LIMIT ?`
@@ -45,7 +51,7 @@ func Search(db *sql.DB, query string, moduleID, limit int) ([]SearchHit, error) 
 	var hits []SearchHit
 	for rows.Next() {
 		var h SearchHit
-		if err := rows.Scan(&h.ModuleID, &h.Area, &h.FileID, &h.Filename, &h.Snippet); err != nil {
+		if err := rows.Scan(&h.ModuleID, &h.Area, &h.FileID, &h.Filename, &h.Snippet, &h.Archived); err != nil {
 			return nil, fmt.Errorf("scan search hit: %w", err)
 		}
 		hits = append(hits, h)

@@ -3,7 +3,6 @@ package moodle
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -24,7 +23,7 @@ type Account struct {
 	sealer sealer
 
 	// login is the library call, replaced in tests.
-	login func(baseURL, email, password string) (string, error)
+	login func(baseURL, username, password string) (string, error)
 
 	mu sync.Mutex
 }
@@ -33,8 +32,8 @@ func NewAccount(db *sql.DB, secret string) *Account {
 	return &Account{
 		db:     db,
 		sealer: newSealer(secret),
-		login: func(baseURL, email, password string) (string, error) {
-			pair, err := lib.GetToken(baseURL, email, password)
+		login: func(baseURL, username, password string) (string, error) {
+			pair, err := lib.GetToken(baseURL, username, password)
 			if err != nil {
 				return "", err
 			}
@@ -47,7 +46,7 @@ func NewAccount(db *sql.DB, secret string) *Account {
 type Status struct {
 	Configured bool   `json:"configured"`
 	BaseURL    string `json:"base_url"`
-	Email      string `json:"email"`
+	Username   string `json:"username"`
 	Connected  bool   `json:"connected"`
 	LastError  string `json:"last_error,omitempty"`
 	UpdatedAt  string `json:"updated_at,omitempty"`
@@ -64,7 +63,7 @@ func (a *Account) Status() (Status, error) {
 	return Status{
 		Configured: true,
 		BaseURL:    account.BaseURL,
-		Email:      account.Email,
+		Username:   account.Username,
 		Connected:  account.Token != "",
 		LastError:  account.LastError,
 		UpdatedAt:  account.UpdatedAt,
@@ -72,30 +71,32 @@ func (a *Account) Status() (Status, error) {
 }
 
 // Save stores the connection after checking it against Moodle. The password is
-// encrypted; the token it returns is kept so later syncs need no login.
-func (a *Account) Save(baseURL, email, password string) error {
+// encrypted; the token it returns is kept so later syncs need no login. The
+// login name is a Moodle username, which is not an email address everywhere.
+func (a *Account) Save(baseURL, username, password string) error {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	email = strings.TrimSpace(email)
-	if baseURL == "" || email == "" || password == "" {
-		return errors.New("base url, email and password are required")
+	username = strings.TrimSpace(username)
+	if baseURL == "" || username == "" || password == "" {
+		return errors.New("base url, username and password are required")
 	}
 	if !strings.HasPrefix(baseURL, "https://") && !strings.HasPrefix(baseURL, "http://") {
 		return errors.New("base url must start with http:// or https://")
 	}
 
-	token, err := a.login(baseURL, email, password)
+	token, err := a.login(baseURL, username, password)
 	if err != nil {
-		return fmt.Errorf("Moodle login failed: %w", err)
+		store.SaveMoodleError(a.db, loginError(err))
+		return errors.New(loginError(err))
 	}
 	encrypted, err := a.sealer.seal(password)
 	if err != nil {
 		return err
 	}
 
-	slog.Info("moodle connection saved", "email", email, "base_url", baseURL)
+	slog.Info("moodle connection saved", "username", username, "base_url", baseURL)
 	return store.SaveMoodleAccount(a.db, store.MoodleAccount{
 		BaseURL:     baseURL,
-		Email:       email,
+		Username:    username,
 		PasswordEnc: encrypted,
 		Token:       token,
 	})
@@ -145,9 +146,9 @@ func (a *Account) relogin(account store.MoodleAccount) (string, string, error) {
 		store.SaveMoodleError(a.db, err.Error())
 		return "", "", err
 	}
-	token, err := a.login(account.BaseURL, account.Email, password)
+	token, err := a.login(account.BaseURL, account.Username, password)
 	if err != nil {
-		message := "Moodle login failed: " + err.Error()
+		message := loginError(err)
 		store.SaveMoodleError(a.db, message)
 		return "", "", errors.New(message)
 	}

@@ -181,14 +181,6 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 		existing, isKnown := byURL[rf.URL]
 		if isKnown {
 			seen[existing.ID] = true
-			// An archived original is kept as a record and left alone until the
-			// user activates it.
-			if existing.Archived {
-				if err := store.TouchFile(s.db, existing.ID); err != nil {
-					return err
-				}
-				continue
-			}
 			// Moodle does not always report a timestamp; without one the file is
 			// downloaded again and compared by hash.
 			if rf.Modified != 0 && existing.MoodleModified == rf.Modified && existing.Stored() {
@@ -197,31 +189,6 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 				}
 				continue
 			}
-		}
-
-		// A new original above the limit is recorded without being downloaded.
-		if !isKnown && limit > 0 && rf.Size > limit {
-			id, err := store.InsertFile(s.db, store.File{
-				ModuleID:       moduleID,
-				Source:         "moodle",
-				Area:           areas.Original,
-				Filename:       rf.Name,
-				RelPath:        s.files.RelPath(moduleID, areas.Original, storedName(rf)),
-				Mime:           rf.Mime,
-				DocType:        moodle.DocType(rf.Mime),
-				Size:           rf.Size,
-				MoodleURL:      rf.URL,
-				MoodleModified: rf.Modified,
-				Archived:       true,
-				ArchivedReason: fmt.Sprintf("larger than %d MB", s.MaxFileMB()),
-			})
-			if err != nil {
-				return err
-			}
-			seen[id] = true
-			stats.Archived++
-			slog.Info("original archived", "module", moduleID, "file", rf.Name, "size", rf.Size)
-			continue
 		}
 
 		saved, err := s.download(moduleID, rf)
@@ -244,6 +211,13 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			MoodleModified: rf.Modified,
 		}
 
+		// A big original is downloaded like any other, but it arrives archived:
+		// its text would only burn agent context.
+		if !isKnown && limit > 0 && saved.Size > limit {
+			row.Archived = true
+			row.ArchivedReason = fmt.Sprintf("larger than %d MB", s.MaxFileMB())
+		}
+
 		switch {
 		case !isKnown:
 			id, err := store.InsertFile(s.db, row)
@@ -252,6 +226,10 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			}
 			seen[id] = true
 			stats.Added++
+			if row.Archived {
+				stats.Archived++
+				slog.Info("original archived", "module", moduleID, "file", rf.Name, "size", saved.Size)
+			}
 			s.extract(id, saved.RelPath, rf.Mime, rf.Name)
 		case existing.SHA256 == saved.SHA256 && existing.RelPath == saved.RelPath:
 			// Only the Moodle timestamp moved; the content is unchanged.

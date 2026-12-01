@@ -60,3 +60,35 @@ func TestRemoveMissingFileIsNoError(t *testing.T) {
 		t.Fatalf("removing a missing file must not fail: %v", err)
 	}
 }
+
+func TestPruneRemovesOnlyUnknownModuleDirectories(t *testing.T) {
+	store, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, moduleID := range []int{1, 2, 7} {
+		if _, err := store.Save(moduleID, "original", "skript.txt", strings.NewReader("x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A directory that is not a module id must be left alone.
+	if err := os.MkdirAll(filepath.Join(store.root, "cache"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	removed, err := store.Prune([]int{1, 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 1 {
+		t.Fatalf("removed = %d, want 1", removed)
+	}
+	if _, err := os.Stat(filepath.Join(store.root, "2")); !os.IsNotExist(err) {
+		t.Fatal("the orphaned module directory must be gone")
+	}
+	for _, name := range []string{"1", "7", "cache"} {
+		if _, err := os.Stat(filepath.Join(store.root, name)); err != nil {
+			t.Fatalf("%s must stay: %v", name, err)
+		}
+	}
+}

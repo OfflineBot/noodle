@@ -3,11 +3,9 @@
         {{if .Module.Semester}}<span class="badge">{{.Module.Semester}}</span>{{end}}
         {{if eq .Module.Source "manual"}}<span class="badge">manual</span>{{end}}</h1>
     <div class="row">
-        {{if eq .Module.Source "manual"}}
         <form method="post" action="/modules/{{.Module.ID}}/delete">
             <button class="ghost">Delete module</button>
         </form>
-        {{end}}
         {{if .Edit}}
         <a class="muted" href="/modules/{{.Module.ID}}?area={{.Area.Key}}">Cancel</a>
         {{else}}
@@ -73,16 +71,20 @@
 </table>
 
 {{if .Archived}}
-<h2>Archived <span class="muted">not used, not searched</span></h2>
+<h2>Archive <span class="muted">readable here, kept out of search and agents</span></h2>
 <table>
     <thead><tr><th>File</th><th>Reason</th><th>Size</th><th></th></tr></thead>
     <tbody>
     {{range .Archived}}
-    <tr class="muted">
-        <td>{{if .Title}}{{.Title}}{{else}}{{.Filename}}{{end}}</td>
-        <td>{{.ArchivedReason}}</td>
+    <tr>
+        <td>
+            {{if .HasText}}<a href="/files/{{.ID}}/text">{{if .Title}}{{.Title}}{{else}}{{.Filename}}{{end}}</a>
+            {{else}}<a href="/files/{{.ID}}/raw" target="_blank">{{.Filename}}</a>{{end}}
+        </td>
+        <td class="muted">{{.ArchivedReason}}</td>
         <td>{{size .Size}}</td>
         <td class="row">
+            <a href="/files/{{.ID}}/raw" target="_blank">raw</a>
             <form method="post" action="/files/{{.ID}}/archive">
                 <input type="hidden" name="archived" value="0">
                 <input type="hidden" name="return_to" value="/modules/{{$.Module.ID}}?area={{$.Area.Key}}">

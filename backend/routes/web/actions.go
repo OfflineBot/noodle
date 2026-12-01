@@ -188,12 +188,15 @@ func (h *Handler) archiveFile(c *fiber.Ctx) error {
 	return back(c, "/")
 }
 
-// saveMoodle takes email and password once and keeps neither readable. A first
-// sync starts right away, which is what the user wants after connecting.
+// saveMoodle takes username and password once and keeps the password
+// unreadable. A first sync starts right away, which is what the user wants
+// after connecting.
 func (h *Handler) saveMoodle(c *fiber.Ctx) error {
-	err := h.Account.Save(c.FormValue("base_url"), c.FormValue("email"), c.FormValue("password"))
+	username := c.FormValue("username")
+	err := h.Account.Save(c.FormValue("base_url"), username, c.FormValue("password"))
 	if err != nil {
-		return c.Redirect("/settings?error="+url.QueryEscape(err.Error()), fiber.StatusSeeOther)
+		return c.Redirect("/settings?error="+url.QueryEscape(err.Error())+
+			"&user="+url.QueryEscape(username), fiber.StatusSeeOther)
 	}
 	if err := h.Sync.Start("manual"); err != nil {
 		slog.Info("first sync not started", "reason", err)

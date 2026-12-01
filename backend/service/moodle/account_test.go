@@ -63,7 +63,7 @@ func TestSaveStoresTokenAndHidesPassword(t *testing.T) {
 	if !status.Configured || !status.Connected {
 		t.Fatalf("unexpected status %+v", status)
 	}
-	if status.Email != "me@example.de" || status.BaseURL != "https://moodle.example.de" {
+	if status.Username != "me@example.de" || status.BaseURL != "https://moodle.example.de" {
 		t.Fatalf("unexpected status %+v", status)
 	}
 
@@ -157,7 +157,7 @@ func TestClearRemovesEverything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.Configured || status.Email != "" {
+	if status.Configured || status.Username != "" {
 		t.Fatalf("status after clear: %+v", status)
 	}
 }

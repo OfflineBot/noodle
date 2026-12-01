@@ -21,8 +21,8 @@ type Handler struct {
 	Content         *content.Service
 	Sync            *syncsvc.Service
 	Account         *moodle.Account
+	Moodle          *moodle.Client
 	MoodleBaseURL   string
-	MoodleMock      bool
 	DefaultInterval time.Duration
 }
 
@@ -34,6 +34,7 @@ func Register(r fiber.Router, h *Handler) {
 	r.Get("/settings", h.settings)
 	r.Post("/settings/sync", h.saveSyncSettings)
 	r.Post("/settings/moodle", h.saveMoodle)
+	r.Post("/settings/moodle/check", h.checkMoodle)
 	r.Post("/settings/moodle/disconnect", h.disconnectMoodle)
 
 	r.Get("/sync/status", h.syncStatus)

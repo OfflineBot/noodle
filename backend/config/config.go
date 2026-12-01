@@ -9,11 +9,10 @@ import (
 	"time"
 )
 
-// Moodle holds only what is not a credential: the email and password are entered
+// Moodle holds only what is not a credential: username and password are entered
 // in the frontend and live in the database.
 type Moodle struct {
 	BaseURL string `json:"base_url"`
-	Mock    bool   `json:"mock"`
 }
 
 type Config struct {
@@ -26,8 +25,7 @@ type Config struct {
 	SyncInterval     time.Duration `json:"-"`
 	SyncIntervalMin  int           `json:"sync_interval_minutes"`
 	LogLevel         string        `json:"log_level"`
-	// Moodle.Mock is off by default; it is a development switch.
-	Moodle Moodle `json:"moodle"`
+	Moodle           Moodle        `json:"moodle"`
 }
 
 func Default() Config {
@@ -65,7 +63,6 @@ func Load(path string) (Config, error) {
 	envString("DS_FRONTEND_DIR", &cfg.FrontendDir)
 	envString("DS_LOG_LEVEL", &cfg.LogLevel)
 	envString("DS_MOODLE_BASE_URL", &cfg.Moodle.BaseURL)
-	envBool("DS_MOODLE_MOCK", &cfg.Moodle.Mock)
 	envInt("DS_SYNC_INTERVAL_MINUTES", &cfg.SyncIntervalMin)
 
 	cfg.SyncInterval = time.Duration(cfg.SyncIntervalMin) * time.Minute
@@ -91,14 +88,6 @@ func (c Config) validate() error {
 func envString(key string, target *string) {
 	if v, ok := os.LookupEnv(key); ok {
 		*target = v
-	}
-}
-
-func envBool(key string, target *bool) {
-	if v, ok := os.LookupEnv(key); ok {
-		if b, err := strconv.ParseBool(v); err == nil {
-			*target = b
-		}
 	}
 }
 

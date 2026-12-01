@@ -8,10 +8,10 @@ Go + Fiber + SQLite. Runs on one port (default `19080`), bound to `127.0.0.1`.
 ## Status
 
 Working: configuration, SQLite schema with migrations, the `MoodleSource`
-interface with a mock and the real client, the Moodle connection entered in the
-frontend, background and manual sync with hash based deduplication, text
-extraction, the five module areas, full text search, REST API, MCP server, and
-the frontend with its settings page.
+interface and its client, the Moodle connection entered in the frontend with a
+step by step connection check, background and manual sync with hash based
+deduplication, text extraction, the five module areas, full text search, the
+archive, REST API, MCP server, and the frontend with its settings page.
 
 ## Structure
 
@@ -25,7 +25,7 @@ backend/
     content/            writes the files of the writable areas
     extract/            file text extraction (text, html, pdf, docx, pptx, images)
     filestore/          original files on disk, path traversal safe
-    moodle/             MoodleSource interface, client, mock, stored account
+    moodle/             MoodleSource interface, client, stored account, checks
     sync/               sync logic and scheduler
   routes/
     api/                REST endpoints
@@ -53,10 +53,9 @@ cd backend && go run . -config config.json
 ```
 
 Open http://127.0.0.1:19080 and log in with `frontend_password`. Enter the Moodle
-email and password under Settings; the first sync starts right away.
-
-For development without Moodle access, `"mock": true` in the config file (or
-`DS_MOODLE_MOCK=true`) serves two example modules instead.
+username and password under Settings; the first sync starts right away. **Check**
+on the same card tests the connection step by step and names the step that
+fails.
 
 ## Run with Docker and Cloudflare
 
@@ -93,24 +92,29 @@ environment variable:
 | `sync_interval_minutes` | `DS_SYNC_INTERVAL_MINUTES` | `30` |
 | `log_level` | `DS_LOG_LEVEL` | `info` |
 | `moodle.base_url` | `DS_MOODLE_BASE_URL` | – (only prefills the settings form) |
-| `moodle.mock` | `DS_MOODLE_MOCK` | `false` (development switch) |
 
 The sync interval can also be changed at runtime on the settings page, via
 `PUT /api/settings` or with the MCP tool `set_settings`; that value is stored in
-the database and wins over the configuration. The same page holds the size from
-which new originals are archived instead of downloaded.
+the database and wins over the configuration. The same card holds the size from
+which new originals arrive archived.
 
 ## Moodle connection
 
-Email and password are entered on the settings page, never in a configuration
-file. Saving them logs in once through the Moodle library: the token it returns
-is stored and used by the sync, the password is encrypted with AES-GCM and the
-email is the only part that can be read back, through the settings page or
-`GET /api/moodle`. No endpoint, template or MCP tool returns the password.
+Username and password are entered on the settings page, never in a configuration
+file. It is the Moodle **username**, not an email address. Saving them logs in
+once through the Moodle library: the token it returns is stored and used by the
+sync, the password is encrypted with AES-GCM and the username is the only part
+that can be read back, through the settings page or `GET /api/moodle`. No
+endpoint, template or MCP tool returns the password.
 
 The encryption key is derived from `write_token`, so after rotating that token
 the password has to be entered again. When Moodle rejects the stored token, the
 sync logs in again by itself and stores the new one.
+
+**Check** on the settings page (`POST /api/moodle/check`) walks the connection
+step by step - connection saved, site reachable, login, courses - and shows the
+first step that fails with what Moodle answered, instead of only reporting that
+the sync failed. The settings page also shows the result of the last sync run.
 
 ## Security
 
@@ -133,23 +137,27 @@ scanned pdf without a text layer is not run through OCR.
 
 One module per Moodle course, plus modules created by hand on the overview page,
 through `POST /api/modules` or with the MCP tool `create_module`, for a subject
-that has no Moodle course. A manual module can be deleted with everything below
-it; a Moodle module cannot, because the next sync would bring it back. Manual
+that has no Moodle course. Any module can be deleted with everything below it; a
+Moodle course that still exists comes back with the next sync, so deleting is how
+a module of a course one is no longer enrolled in gets cleared out. Manual
 modules carry a negative placeholder `course_id`, since Moodle never hands out
 negative ids.
 
 ## Archive
 
-A file that is not worth reading stays as a record but is not used: it has no
-text, so it is out of the search, out of the file lists and out of what agents
-read. Archive and activate it on the module page, with `PUT /api/files/:id/archived`
-or with the MCP tool `update_file`.
+A file that is not worth an agent's context is archived: it is still downloaded
+and still readable, it is only marked. Archived files drop out of the file lists
+and out of the ordinary search, `get_file_text` refuses them until an agent
+passes `include_archived`, and `search` only finds them with the same flag. The
+module page lists them under **Archive** with their text, their raw download and
+an `activate` button; the frontend search reaches them with **with archive**
+(<kbd>a</kbd>). Archive and activate by hand on the module page, with
+`PUT /api/files/:id/archived` or with the MCP tool `update_file`.
 
-New originals above the size limit (settings page, `max_file_mb`, 50 MB by
-default, 0 for no limit) are recorded as archived **without being downloaded**,
-which keeps lecture recordings out of the disk and out of the sync. Activating
-such a file fetches it right then. A file the user activated stays active, no
-matter its size.
+New originals larger than the size limit (settings page: *Archive over … MB*,
+`max_file_mb`, 50 MB by default, 0 for no limit) arrive archived, so a lecture
+recording never costs an agent its context by accident while it stays one click
+away. A file that was activated by hand stays active, no matter its size.
 
 ## Module areas
 
@@ -182,8 +190,8 @@ tools, the write token gets all of them.
 | `get_module` | read | description plus item count per area |
 | `list_files` | read | files of a module, optionally one area |
 | `get_file` | read | one file's metadata and its source originals |
-| `get_file_text` | read | the text of a file: markdown, or text extracted from an original |
-| `search` | read | full text search |
+| `get_file_text` | read | the text of a file; an archived one needs `include_archived` |
+| `search` | read | full text search, `include_archived` reaches the archive |
 | `get_settings` | read | sync interval and archive size limit |
 | `update_module_description` | write | replace the markdown description |
 | `write_markdown_file` | write | write a summary, flashcard set, exercise, learning path …; same title overwrites |
@@ -235,13 +243,14 @@ All paths are prefixed with `/api`.
 | PUT | `/files/:id` | change title and kind |
 | PUT | `/files/:id/archived` | archive a file or bring it back (`{"archived": true}`) |
 | DELETE | `/files/:id` | delete a file of a writable area |
-| GET | `/search?q=&module=&limit=` | full text search over all file text |
+| GET | `/search?q=&module=&limit=&archived=1` | full text search; `archived=1` includes the archive |
 | GET | `/sync` | running state, current step, last run, interval |
 | POST | `/sync` | start a sync in the background (202, or 409 while one runs) |
 | GET | `/settings` | sync interval and archive size limit |
 | PUT | `/settings` | change them (`{"sync_interval_minutes": 30, "max_file_mb": 50}`) |
-| GET | `/moodle` | connection status: base url, email, connected — never the password |
-| PUT | `/moodle` | store the connection (`{"base_url": "…", "email": "…", "password": "…"}`) |
+| GET | `/moodle` | connection status: base url, username, connected — never the password |
+| PUT | `/moodle` | store the connection (`{"base_url": "…", "username": "…", "password": "…"}`) |
+| POST | `/moodle/check` | test the connection step by step |
 | DELETE | `/moodle` | remove the connection |
 
 ## Database
@@ -254,7 +263,7 @@ SQLite, migrations in `backend/store/migrations`, applied at startup.
 | `files` | every file of every area: hash, Moodle url, version, provenance, archive flag |
 | `extractions` | the text of a file |
 | `file_sources` | which originals a prepared file was derived from |
-| `moodle_account` | base url, email, encrypted password, Moodle token |
+| `moodle_account` | base url, username, encrypted password, Moodle token |
 | `sync_runs` | history of sync runs with counts and errors |
 | `settings` | runtime settings: sync interval and archive size limit |
 | `search_index` | FTS5 index, kept by triggers |
@@ -273,7 +282,9 @@ as the sync section describes.
   derived from it are dropped; a file removed in Moodle is deleted locally for
   good. There is no archive and no history of originals.
 - Own files, manual modules and module descriptions are never touched by the sync.
-- A new original above the size limit is recorded as archived and not downloaded.
+- At startup the file directories of modules that no longer exist are removed, so
+  a migration that deletes modules leaves nothing behind on disk.
+- A new original larger than the size limit is downloaded but arrives archived.
 - A course that disappears from Moodle keeps its module, so the notes and uploads
   that belong to it survive.
 - The scheduler skips its run while no Moodle connection is set up.

@@ -88,10 +88,12 @@ source_file_ids so every prepared file points at the originals it came from.
 Writing the same title again overwrites that file and counts its version up.
 
 Files that are not worth reading - a recording, a huge scan - belong in the
-archive: update_file with archived=true takes a file out of the search and out of
-these listings without deleting it, and archived=false brings it back, fetching
-its content if the sync left it out because of its size. Originals above
-max_file_mb (see get_settings) arrive archived; set_settings changes that limit
+archive. An archived file is still there and still downloaded, it is only marked
+as not worth the context: list_files and search leave it out, and get_file_text
+refuses it until you pass include_archived=true. Originals larger than
+max_file_mb (see get_settings) arrive archived for that reason, so do not read
+them without a reason. update_file with archived=true marks a file yourself,
+archived=false brings it back into normal use, and set_settings changes the limit
 and the sync interval. A subject that has no Moodle course gets a module with
 create_module.
 

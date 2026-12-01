@@ -28,7 +28,7 @@ func TestTemplatesRender(t *testing.T) {
 	manual := module
 	manual.Source = "manual"
 	archived := store.File{ID: 8, ModuleID: 1, Area: "original", Filename: "vorlesung.mp4",
-		DocType: "other", Size: 900 << 20, Version: 1, Archived: true,
+		DocType: "other", Size: 900 << 20, Version: 1, Archived: true, HasText: true,
 		ArchivedReason: "larger than 50 MB"}
 	file := store.File{ID: 7, ModuleID: 1, Area: "ai", Kind: "summary", Filename: "overview.md",
 		Title: "Overview", DocType: "markdown", Size: 2048, Version: 2, IsAI: true,
@@ -57,16 +57,34 @@ func TestTemplatesRender(t *testing.T) {
 		{name: "index", layout: true, data: shell(running)},
 		{name: "search", layout: true, data: merge(shell(idle), map[string]any{
 			"Query": "dea",
-			"Hits":  []store.SearchHit{{ModuleID: 1, Area: "ai", FileID: 7, Filename: "overview.md", Snippet: "…"}},
+			"Hits": []store.SearchHit{
+				{ModuleID: 1, Area: "ai", FileID: 7, Filename: "overview.md", Snippet: "…"},
+				{ModuleID: 1, Area: "original", FileID: 8, Filename: "vorlesung.mp4", Snippet: "…", Archived: true},
+			},
+			"Archive": true,
 		})},
 		{name: "settings", layout: true, data: merge(shell(idle), map[string]any{
 			"Moodle": moodle.Status{Configured: true, BaseURL: "https://moodle.example.de",
-				Email: "me@example.de", Connected: true, LastError: "", UpdatedAt: "2026-11-30 10:00:00"},
+				Username: "s12345", Connected: true, LastError: "", UpdatedAt: "2026-11-30 10:00:00"},
+			"Username":      "s12345",
 			"MaxFileMB":     50,
+			"Intervals":     intervalOptions(30),
 			"MoodleBaseURL": "https://moodle.example.de",
-			"MoodleMock":    true,
 			"Saved":         true,
 			"Error":         "",
+			"Checks": []moodle.Check{
+				{Name: "connection saved", OK: true, Detail: "s12345 at https://moodle.example.de"},
+				{Name: "login", Detail: "Moodle rejected the username or password"},
+			},
+		})},
+		{name: "settings", layout: true, data: merge(shell(idle), map[string]any{
+			"Moodle":        moodle.Status{},
+			"Username":      "",
+			"MaxFileMB":     0,
+			"Intervals":     intervalOptions(45),
+			"MoodleBaseURL": "",
+			"Saved":         false,
+			"Error":         "Moodle is not reachable",
 		})},
 		{name: "module", layout: true, data: merge(shell(idle), map[string]any{
 			"Module": module, "Description": Markdown(module.DescriptionMD),
