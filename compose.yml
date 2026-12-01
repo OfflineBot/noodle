@@ -9,6 +9,7 @@ services:
       DS_DATA_DIR: /data
       DS_FRONTEND_DIR: /app/frontend
       TZ: ${TZ:-Europe/Berlin}
+      DS_CORS_ORIGINS: ${DS_CORS_ORIGINS:-}
     volumes:
       - ./data:/data
     ports:

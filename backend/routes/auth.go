@@ -36,15 +36,21 @@ func tokenRole(cfg config.Config) func(string) mcp.Role {
 	}
 }
 
-// tokenAuth protects the API and MCP endpoints: reading needs the read token,
-// every other method the write token.
+// tokenAuth protects the API: the write token and a logged in session may do
+// everything, the read token may read. A frontend of its own sends the session
+// token it got from POST /api/login as its bearer token, so the API works the
+// same whether it is called from this origin or another one.
 func tokenAuth(cfg config.Config) fiber.Handler {
+	session := sessionToken(hash(cfg.FrontendPassword))
 	return func(c *fiber.Ctx) error {
 		token := strings.TrimPrefix(c.Get(fiber.HeaderAuthorization), "Bearer ")
 		if token == "" {
-			return fiber.NewError(fiber.StatusUnauthorized, "bearer token required")
+			token = c.Cookies(sessionCookie)
 		}
-		if sameSecret(token, cfg.WriteToken) {
+		if token == "" {
+			return fiber.NewError(fiber.StatusUnauthorized, "bearer token or session required")
+		}
+		if sameSecret(token, cfg.WriteToken) || sameSecret(token, session) {
 			return c.Next()
 		}
 		readOnlyMethod := c.Method() == fiber.MethodGet || c.Method() == fiber.MethodHead

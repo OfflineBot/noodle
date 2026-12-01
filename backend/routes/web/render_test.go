@@ -123,10 +123,10 @@ func TestTemplatesRender(t *testing.T) {
 		{name: "filetext", layout: true, data: merge(shell(idle), map[string]any{
 			"File": bigFile, "Text": "", "IsMarkdown": false,
 		})},
-		{name: "overview", layout: true, data: merge(shell(idle), map[string]any{
+		{name: "general", layout: true, data: merge(shell(idle), map[string]any{
 			"Body": "# Plan", "Rendered": Markdown("# Plan"), "Edit": false,
 		})},
-		{name: "overview", layout: true, data: merge(shell(idle), map[string]any{
+		{name: "general", layout: true, data: merge(shell(idle), map[string]any{
 			"Body": "", "Rendered": Markdown(""), "Edit": true,
 		})},
 		{name: "fileedit", layout: true, data: merge(shell(idle), map[string]any{

@@ -13,12 +13,12 @@ import (
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
-// saveOverview stores the markdown that belongs to no single module.
-func (h *Handler) saveOverview(c *fiber.Ctx) error {
-	if err := store.SetOverview(h.DB, c.FormValue("body")); err != nil {
+// saveGeneral stores the markdown that belongs to no single module.
+func (h *Handler) saveGeneral(c *fiber.Ctx) error {
+	if err := store.SetGeneralInfo(h.DB, c.FormValue("body")); err != nil {
 		return fail(err)
 	}
-	return c.Redirect("/overview", fiber.StatusSeeOther)
+	return c.Redirect("/general", fiber.StatusSeeOther)
 }
 
 func (h *Handler) saveDescription(c *fiber.Ctx) error {
@@ -52,36 +52,15 @@ func (h *Handler) createMarkdown(c *fiber.Ctx) error {
 	return back(c, fmt.Sprintf("/modules/%d?area=%s", moduleID, area))
 }
 
-// saveFile stores the edited markdown. A changed title renames the file, so no
-// copy under the old name is left behind.
+// saveFile stores the edited markdown.
 func (h *Handler) saveFile(c *fiber.Ctx) error {
 	fileID, err := id(c)
 	if err != nil {
 		return err
 	}
-	file, err := store.GetFile(h.DB, fileID)
+	newID, err := h.Content.SaveMarkdown(fileID, c.FormValue("title"), c.FormValue("body"))
 	if err != nil {
 		return fail(err)
-	}
-	title := c.FormValue("title", file.Title)
-
-	newID, err := h.Content.WriteMarkdown(content.Markdown{
-		ModuleID:    file.ModuleID,
-		Area:        file.Area,
-		Kind:        file.Kind,
-		Title:       title,
-		BodyMD:      c.FormValue("body"),
-		GeneratedBy: "user",
-		IsAI:        file.IsAI,
-		SourceFiles: file.SourceFiles,
-	})
-	if err != nil {
-		return fail(err)
-	}
-	if newID != fileID {
-		if err := h.Content.Delete(fileID); err != nil {
-			return fail(err)
-		}
 	}
 	return back(c, fmt.Sprintf("/files/%d/text", newID))
 }

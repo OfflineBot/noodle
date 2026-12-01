@@ -22,23 +22,23 @@ func (h *Handler) listAreas(c *fiber.Ctx) error {
 	return c.JSON(out)
 }
 
-// getOverview returns the markdown that spans all modules.
-func (h *Handler) getOverview(c *fiber.Ctx) error {
-	body, err := store.Overview(h.DB)
+// getGeneral returns the markdown that counts for all modules.
+func (h *Handler) getGeneral(c *fiber.Ctx) error {
+	body, err := store.GeneralInfo(h.DB)
 	if err != nil {
 		return fail(err)
 	}
 	return c.JSON(fiber.Map{"markdown": body})
 }
 
-func (h *Handler) putOverview(c *fiber.Ctx) error {
+func (h *Handler) putGeneral(c *fiber.Ctx) error {
 	var body struct {
 		Markdown string `json:"markdown"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
 	}
-	if err := store.SetOverview(h.DB, body.Markdown); err != nil {
+	if err := store.SetGeneralInfo(h.DB, body.Markdown); err != nil {
 		return fail(err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)
@@ -58,6 +58,30 @@ func (h *Handler) listModules(c *fiber.Ctx) error {
 		return fail(err)
 	}
 	return c.JSON(modules)
+}
+
+// listModuleAreas gives a frontend the areas with the file count per area.
+func (h *Handler) listModuleAreas(c *fiber.Ctx) error {
+	moduleID, err := id(c)
+	if err != nil {
+		return err
+	}
+	counts, err := store.AreaCounts(h.DB, moduleID)
+	if err != nil {
+		return fail(err)
+	}
+	out := make([]fiber.Map, 0, len(areas.All()))
+	for _, a := range areas.All() {
+		out = append(out, fiber.Map{
+			"key":          a.Key(),
+			"title":        a.Title(),
+			"read_only":    a.ReadOnly(),
+			"kinds":        a.Kinds(),
+			"allows_files": a.AllowsFiles(),
+			"count":        counts[a.Key()],
+		})
+	}
+	return c.JSON(out)
 }
 
 func (h *Handler) getModule(c *fiber.Ctx) error {
@@ -126,6 +150,39 @@ func (h *Handler) deleteModule(c *fiber.Ctx) error {
 		return fail(err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)
+}
+
+// putFileBody overwrites the markdown of a file and may rename it.
+func (h *Handler) putFileBody(c *fiber.Ctx) error {
+	fileID, err := id(c)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		Title  string `json:"title"`
+		BodyMD string `json:"body_md"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
+	}
+	newID, err := h.Content.SaveMarkdown(fileID, body.Title, body.BodyMD)
+	if err != nil {
+		return fail(err)
+	}
+	return c.JSON(fiber.Map{"id": newID})
+}
+
+// getFileBody returns the raw markdown of a file, for an editor.
+func (h *Handler) getFileBody(c *fiber.Ctx) error {
+	fileID, err := id(c)
+	if err != nil {
+		return err
+	}
+	body, err := h.Content.Body(fileID)
+	if err != nil {
+		return fail(err)
+	}
+	return c.JSON(fiber.Map{"file_id": fileID, "body_md": body})
 }
 
 func (h *Handler) updateFile(c *fiber.Ctx) error {

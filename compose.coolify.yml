@@ -17,6 +17,7 @@ services:
       DS_SYNC_INTERVAL_MINUTES: ${DS_SYNC_INTERVAL_MINUTES:-30}
       DS_LOG_LEVEL: ${DS_LOG_LEVEL:-info}
       TZ: ${TZ:-Europe/Berlin}
+      DS_CORS_ORIGINS: ${DS_CORS_ORIGINS:-}
     volumes:
       # A named volume keeps the uid 10001 ownership the image sets on /data;
       # a bind mount would be root owned and the app could not write.

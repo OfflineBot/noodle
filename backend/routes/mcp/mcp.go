@@ -86,10 +86,10 @@ A module carries active=true while Moodle still runs the course; a course that
 has ended keeps all its material but is marked active=false, so prefer the active
 ones unless the user asks about an earlier semester.
 
-There is one overview across all modules, get_overview and set_overview: what
-holds for the whole exam phase, and the first thing to read.
+One markdown document counts for every module, get_general_info and
+set_general_info: exam phase, dates, priorities. Read it first.
 
-Work like this: get_overview, list_modules, then get_module for the exam format and topics the
+Work like this: get_general_info, list_modules, then get_module for the exam format and topics the
 user wrote down, and read the own area first - prof_hints says what the exam will
 cover. Use search or list_files plus get_file_text to read the material, and
 write results back with write_markdown_file or upload_file, passing

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -25,7 +26,10 @@ type Config struct {
 	SyncInterval     time.Duration `json:"-"`
 	SyncIntervalMin  int           `json:"sync_interval_minutes"`
 	LogLevel         string        `json:"log_level"`
-	Moodle           Moodle        `json:"moodle"`
+	// CORSOrigins are the origins a frontend of its own may call the API from;
+	// empty means same origin only.
+	CORSOrigins []string `json:"cors_origins"`
+	Moodle      Moodle   `json:"moodle"`
 }
 
 func Default() Config {
@@ -62,6 +66,7 @@ func Load(path string) (Config, error) {
 	envString("DS_FRONTEND_PASSWORD", &cfg.FrontendPassword)
 	envString("DS_FRONTEND_DIR", &cfg.FrontendDir)
 	envString("DS_LOG_LEVEL", &cfg.LogLevel)
+	envList("DS_CORS_ORIGINS", &cfg.CORSOrigins)
 	envString("DS_MOODLE_BASE_URL", &cfg.Moodle.BaseURL)
 	envInt("DS_SYNC_INTERVAL_MINUTES", &cfg.SyncIntervalMin)
 
@@ -89,6 +94,21 @@ func envString(key string, target *string) {
 	if v, ok := os.LookupEnv(key); ok {
 		*target = v
 	}
+}
+
+// envList takes a comma separated list, as environments can only carry strings.
+func envList(key string, target *[]string) {
+	v, ok := os.LookupEnv(key)
+	if !ok {
+		return
+	}
+	var out []string
+	for _, part := range strings.Split(v, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	*target = out
 }
 
 func envInt(key string, target *int) {

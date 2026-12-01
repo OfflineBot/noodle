@@ -229,9 +229,9 @@ func groupHits(hits []store.SearchHit, modules []store.Module) []hitGroup {
 	return groups
 }
 
-// overview is the one markdown document that spans all modules.
-func (h *Handler) overview(c *fiber.Ctx) error {
-	body, err := store.Overview(h.DB)
+// general is the one markdown document that counts for all modules.
+func (h *Handler) general(c *fiber.Ctx) error {
+	body, err := store.GeneralInfo(h.DB)
 	if err != nil {
 		return fail(err)
 	}
@@ -242,7 +242,7 @@ func (h *Handler) overview(c *fiber.Ctx) error {
 	data["Body"] = body
 	data["Rendered"] = renderMarkdown(body)
 	data["Edit"] = c.Query("edit") != "" || body == ""
-	return c.Render("overview", data, "layouts/main")
+	return c.Render("general", data, "layouts/main")
 }
 
 // settings holds the scheduler interval, the big file limit, the Moodle
