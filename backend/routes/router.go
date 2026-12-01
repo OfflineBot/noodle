@@ -36,6 +36,7 @@ type Deps struct {
 
 func Register(app *fiber.App, d Deps) {
 	app.Get("/healthz", func(c *fiber.Ctx) error { return c.SendString("ok") })
+	app.Use(countVisits(d.DB, d.Cfg.Token))
 
 	rateLimit := limiter.New(limiter.Config{
 		Max:        120,

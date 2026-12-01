@@ -213,6 +213,16 @@ priorities, how to work - on `/general`, `GET`/`PUT /api/general`, and
 `get_general_info` / `set_general_info` over MCP, where the instructions point
 agents at it first.
 
+## What is being used
+
+`GET /api/stats` counts two things, and the settings page shows them: how often
+each MCP tool was called with when it last ran, and how many people looked at
+the site on a day with how many requests. A visitor is a hash of the address
+salted with the token, so two visitors can be told apart but none can be named,
+and the address itself is never stored. The calls a page makes by itself - the
+sync status it polls, the session it checks - are left out, because they would
+drown the real visits.
+
 ## Log
 
 What the application logs is kept in the database as well and shown at the bottom

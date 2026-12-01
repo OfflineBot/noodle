@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -28,6 +29,10 @@ func (stubSource) Download(moodle.File) (io.ReadCloser, error) {
 	return nil, errors.New("no downloads in tests")
 }
 
+// handlerDB is the database of the handler built last, for the tests that look
+// into it afterwards.
+var handlerDB *sql.DB
+
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
 	dir := t.TempDir()
@@ -35,6 +40,7 @@ func testHandler(t *testing.T) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
+	handlerDB = db
 	t.Cleanup(func() { db.Close() })
 
 	files, err := filestore.New(dir)
@@ -405,4 +411,28 @@ func post2(t *testing.T, handler http.Handler, token, body string) map[string]an
 	t.Helper()
 	_, response := post(t, handler, token, body)
 	return response
+}
+
+// Every tool call is tallied, so one can see what agents actually use.
+func TestToolCallsAreCounted(t *testing.T) {
+	handler := testHandler(t)
+
+	post(t, handler, "read", `{"jsonrpc":"2.0","id":40,"method":"tools/call","params":
+		{"name":"list_modules","arguments":{}}}`)
+	post(t, handler, "read", `{"jsonrpc":"2.0","id":41,"method":"tools/call","params":
+		{"name":"list_modules","arguments":{}}}`)
+	post(t, handler, "read", `{"jsonrpc":"2.0","id":42,"method":"tools/call","params":
+		{"name":"list_areas","arguments":{}}}`)
+
+	calls, err := store.ToolCalls(handlerDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counted := map[string]int{}
+	for _, c := range calls {
+		counted[c.Tool] = c.Calls
+	}
+	if counted["list_modules"] != 2 || counted["list_areas"] != 1 {
+		t.Fatalf("counted = %v", counted)
+	}
 }

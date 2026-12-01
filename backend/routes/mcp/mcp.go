@@ -4,6 +4,7 @@
 package mcp
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"sort"
@@ -17,6 +18,7 @@ import (
 	"github.com/OfflineBot/noodle/backend/service/filestore"
 	"github.com/OfflineBot/noodle/backend/service/moodle"
 	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
+	"github.com/OfflineBot/noodle/backend/store"
 )
 
 // Role tells which tools a token may use.
@@ -136,11 +138,25 @@ func newServer(d Deps, role Role) *sdk.Server {
 		Version:     d.Version,
 	}, &sdk.ServerOptions{Instructions: instructions})
 
+	server.AddReceivingMiddleware(count(d.DB))
 	addReadTools(server, d)
 	if role == RoleWrite {
 		addWriteTools(server, d)
 	}
 	return server
+}
+
+// count keeps a tally of which tool was called how often, so one can see what
+// agents actually use. It never fails a call: bookkeeping is not the request.
+func count(db *sql.DB) sdk.Middleware {
+	return func(next sdk.MethodHandler) sdk.MethodHandler {
+		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+			if call, ok := req.(*sdk.CallToolRequest); ok && call.Params != nil {
+				store.CountToolCall(db, call.Params.Name)
+			}
+			return next(ctx, method, req)
+		}
+	}
 }
 
 var (

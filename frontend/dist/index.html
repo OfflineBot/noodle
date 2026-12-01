@@ -3,23 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Noodle</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍜</text></svg>">
+  <title>noodle</title>
+  <link rel="icon" href="favicon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <a href="#/" class="logo">🍜 Noodle</a>
-    <a href="#/settings" class="gear" title="Einstellungen">⚙</a>
-  </header>
+  <aside>
+    <a class="brand" href="#/">noodle</a>
+    <form id="find"><input name="q" type="search" placeholder="Suchen" autocomplete="off"></form>
+    <nav id="side"></nav>
+    <div class="side-foot">
+      <a href="#/settings" id="to-settings">Einstellungen</a>
+      <span class="muted small" id="side-sync"></span>
+    </div>
+  </aside>
+
   <main id="app"></main>
 
   <dialog id="viewer">
     <div class="viewer-bar">
-      <button id="viewer-close" title="Schließen (Esc)">✕</button>
-      <a id="viewer-download" download>Download</a>
-      <button id="viewer-edit" class="link" hidden>Bearbeiten</button>
       <strong id="viewer-title"></strong>
+      <span class="spacer"></span>
+      <button id="viewer-edit" class="link" hidden>Bearbeiten</button>
+      <a id="viewer-download" download>Download</a>
+      <button id="viewer-close" class="link" title="Esc">Schließen</button>
     </div>
     <div id="viewer-body"></div>
   </dialog>
