@@ -179,6 +179,10 @@ func TestMCPTokenNeedsFullAccess(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(string(raw), `"token":"secret"`) {
 		t.Fatalf("with the token = %d %s", status, raw)
 	}
+	// The tool names go along, for permission rules that ask before a write.
+	if !strings.Contains(string(raw), `"read_tools":[`) || !strings.Contains(string(raw), `"delete_file"`) {
+		t.Fatalf("tool names missing: %s", raw)
+	}
 }
 
 // Over MCP, reading needs no token and the token adds the writing tools.

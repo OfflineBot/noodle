@@ -17,7 +17,9 @@ type Module struct {
 	Semester  string `json:"semester"`
 	// Active is what Moodle reports: a course that has ended is not active.
 	// Manual modules are always active.
-	Active        bool   `json:"active"`
+	Active bool `json:"active"`
+	// Archived is the user's choice to move the module into the collapsed area.
+	Archived      bool   `json:"archived"`
 	DescriptionMD string `json:"description_md"`
 	UpdatedAt     string `json:"updated_at"`
 	FileCount     int    `json:"file_count"`
@@ -25,14 +27,14 @@ type Module struct {
 }
 
 const moduleColumns = `m.id, m.course_id, m.source, m.name, m.shortname, m.semester, m.active,
-	m.description_md, m.updated_at,
+	m.archived, m.description_md, m.updated_at,
 	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area = 'original'),
 	(SELECT count(*) FROM files f WHERE f.module_id = m.id AND f.area != 'original')`
 
 func scanModule(row interface{ Scan(...any) error }) (Module, error) {
 	var m Module
 	err := row.Scan(&m.ID, &m.CourseID, &m.Source, &m.Name, &m.Shortname, &m.Semester, &m.Active,
-		&m.DescriptionMD, &m.UpdatedAt, &m.FileCount, &m.PreparedCount)
+		&m.Archived, &m.DescriptionMD, &m.UpdatedAt, &m.FileCount, &m.PreparedCount)
 	return m, err
 }
 
@@ -88,6 +90,29 @@ func UpsertModule(db *sql.DB, courseID int, name, shortname, semester string, ac
 		return 0, fmt.Errorf("read module id %d: %w", courseID, err)
 	}
 	return id, nil
+}
+
+// SetModuleArchived moves a module into or out of the collapsed area.
+func SetModuleArchived(db *sql.DB, id int, archived bool) error {
+	res, err := db.Exec(`UPDATE modules SET archived = ? WHERE id = ?`, archived, id)
+	if err != nil {
+		return fmt.Errorf("archive module %d: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// MarkCourseEnded marks the module of an ended Moodle course as past; a course
+// that never had a module stays without one.
+func MarkCourseEnded(db *sql.DB, courseID int) error {
+	_, err := db.Exec(`UPDATE modules SET active = 0, updated_at = datetime('now')
+		WHERE course_id = ? AND active = 1`, courseID)
+	if err != nil {
+		return fmt.Errorf("mark course %d ended: %w", courseID, err)
+	}
+	return nil
 }
 
 // CreateManualModule adds a module for a subject without a Moodle course.

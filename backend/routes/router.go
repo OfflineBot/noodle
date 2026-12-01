@@ -61,6 +61,7 @@ func Register(app *fiber.App, d Deps) {
 		Moodle:          d.Moodle,
 		DefaultInterval: d.Cfg.SyncInterval,
 		Token:           d.Cfg.Token,
+		ToolNames:       mcp.ToolNames,
 	})
 
 	app.All("/mcp", rateLimit, adaptor.HTTPHandler(mcp.Handler(mcp.Deps{

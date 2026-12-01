@@ -21,7 +21,7 @@ type okOutput struct {
 }
 
 func addWriteTools(server *sdk.Server, d Deps) {
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name: "set_general_info",
 		Description: "Replace the general information that counts for every module. Read it " +
 			"first and keep what the user wrote there.",
@@ -32,7 +32,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		return nil, okOutput{OK: err == nil}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name:        "update_module_description",
 		Description: "Replace the markdown description of a module (exam format, topics, notes).",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
@@ -43,7 +43,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		return nil, okOutput{OK: err == nil}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name: "write_markdown_file",
 		Description: "Write a markdown file into an area: a summary, topic overview, flashcard " +
 			"set, exercise, practice exam or learning path. An existing file of the same title " +
@@ -83,7 +83,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		}{FileID: fileID}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name: "upload_file",
 		Description: "Upload a file into an area, content base64 encoded. For text use " +
 			"write_markdown_file; this is for anything else, up to 10 MB.",
@@ -113,7 +113,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		return nil, out{FileID: fileID}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name:        "update_file",
 		Description: "Change a file: its title, its kind, and the originals it came from.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
@@ -135,7 +135,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		return nil, okOutput{OK: true}, nil
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name: "extract_text",
 		Description: "Pull the text out of an original - pdf, docx, pptx, a text file, or a " +
 			"picture through OCR - and keep it as a markdown file in the ai area, derived " +
@@ -166,7 +166,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		return nil, out{FileID: newID, SourceFileID: in.FileID, Text: text}, nil
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name:        "create_module",
 		Description: "Add a module by hand, for a subject that has no Moodle course.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
@@ -182,7 +182,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		}{ModuleID: moduleID}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name: "delete_module",
 		Description: "Delete a module with all its files. A Moodle course that still exists " +
 			"comes back with the next sync, so this clears out modules of courses that are " +
@@ -194,7 +194,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		return nil, okOutput{OK: err == nil}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name: "set_settings",
 		Description: "Change the sync interval, and the size from which a file is marked as " +
 			"big (0 turns the mark off).",
@@ -215,7 +215,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		return nil, okOutput{OK: true}, nil
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name: "start_sync",
 		Description: "Pull the newest material from Moodle. Returns at once, the run takes " +
 			"minutes; follow it with get_sync_status. Refused while one is already running.",
@@ -224,7 +224,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		return nil, okOutput{OK: err == nil}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name: "check_moodle_connection",
 		Description: "Test the stored Moodle connection step by step - saved, site reachable, " +
 			"login, courses - and report the step that fails. Uses the stored password, which " +
@@ -237,7 +237,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		}{Checks: d.Moodle.Diagnose()}, nil
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	writeTool(server, &sdk.Tool{
 		Name:        "delete_file",
 		Description: "Delete a file of a writable area. Originals belong to the sync and stay.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {

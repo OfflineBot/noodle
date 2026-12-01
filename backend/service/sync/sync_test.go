@@ -16,12 +16,12 @@ import (
 type fakeSource struct {
 	files  []moodle.File
 	bodies map[string]string
-	active bool
+	ended  bool // a course Moodle has ended; zero means it still runs
 }
 
 func (f *fakeSource) Courses() ([]moodle.Course, error) {
 	return []moodle.Course{{ID: 1, Name: "Datenbanken", Shortname: "DB",
-		Semester: "WiSe 2026/2027", Active: f.active}}, nil
+		Semester: "WiSe 2026/2027", Active: !f.ended}}, nil
 }
 
 func (f *fakeSource) Files(int) ([]moodle.File, error) { return f.files, nil }
@@ -158,9 +158,29 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	}
 }
 
+// An ended course is not pulled at all: no module, no downloads.
+func TestEndedCoursesAreNotPulled(t *testing.T) {
+	src := &fakeSource{
+		files:  []moodle.File{{URL: "u1", Name: "a.pdf", Mime: "application/pdf", Modified: 1}},
+		bodies: map[string]string{"u1": "x"},
+		ended:  true,
+	}
+	service, _ := newService(t, src)
+	if _, err := service.Run("manual"); err != nil {
+		t.Fatal(err)
+	}
+	modules, err := store.ListModules(service.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(modules) != 0 {
+		t.Fatalf("an ended course must not become a module: %+v", modules)
+	}
+}
+
 // A course Moodle has ended keeps its module, which is only marked as past.
 func TestEndedCoursesAreMarkedPast(t *testing.T) {
-	src := &fakeSource{bodies: map[string]string{}, active: true}
+	src := &fakeSource{bodies: map[string]string{}}
 	service, _ := newService(t, src)
 	if _, err := service.Run("manual"); err != nil {
 		t.Fatal(err)
@@ -173,7 +193,7 @@ func TestEndedCoursesAreMarkedPast(t *testing.T) {
 		t.Fatal("a running course must be active")
 	}
 
-	src.active = false
+	src.ended = true
 	if _, err := service.Run("manual"); err != nil {
 		t.Fatal(err)
 	}

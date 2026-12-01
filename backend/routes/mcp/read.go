@@ -33,7 +33,7 @@ type areaInfo struct {
 }
 
 func addReadTools(server *sdk.Server, d Deps) {
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name:        "list_areas",
 		Description: "List the content areas every module is split into.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
@@ -45,7 +45,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		return nil, out, nil
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name: "get_general_info",
 		Description: "Read the general information: one markdown document that counts for " +
 			"every module - exam phase, dates, priorities, how the user wants to work. Read " +
@@ -59,7 +59,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		}{Markdown: body}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name: "list_modules",
 		Description: "List all modules with their file and content counts. Modules of a " +
 			"course Moodle has ended come with active=false and are listed last.",
@@ -72,7 +72,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		}{Modules: modules}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name:        "get_module",
 		Description: "Read one module: its markdown description and the item count per area.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in moduleInput) (*sdk.CallToolResult, struct {
@@ -94,7 +94,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		return nil, out{Module: module, Areas: areaInfos(counts)}, nil
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name: "list_files",
 		Description: "List the files of a module. Every area holds files: the originals from " +
 			"Moodle, and the markdown files and uploads of the other areas. A file with " +
@@ -108,7 +108,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		}{Files: files}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name: "get_sync_status",
 		Description: "Is a sync running, what is it doing right now, when does the next one " +
 			"start, and how did the last one go. A Moodle run takes minutes, so check this " +
@@ -118,7 +118,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		return nil, status, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name: "get_moodle_status",
 		Description: "Whether a Moodle connection is set up and where it points, plus the " +
 			"last error it ran into. Never the username or the password: those are entered " +
@@ -128,7 +128,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		return nil, status, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name: "get_logs",
 		Description: "The application log, newest first: what the syncs did and what went " +
 			"wrong. Use it when something is missing and the reason is not obvious.",
@@ -143,7 +143,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		}{Logs: entries}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name:        "get_settings",
 		Description: "Read the sync interval and the size from which a file is marked as big.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
@@ -159,7 +159,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		}, nil
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name:        "get_file",
 		Description: "Read one file's metadata, including the originals it was derived from.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
@@ -173,7 +173,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		}{File: file}, err
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name: "get_file_text",
 		Description: "Read the text of a prepared file: markdown, an uploaded text, or the " +
 			"text of an original that was extracted earlier. Originals themselves carry no " +
@@ -211,7 +211,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 			Big: file.Big, Text: text}, nil
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name: "get_file_image",
 		Description: "Read a picture: a photographed old exam, a scan, a diagram. The image " +
 			"comes back as image content to look at, which beats any text extraction. Up to " +
@@ -244,7 +244,7 @@ func addReadTools(server *sdk.Server, d Deps) {
 		}}, nil, nil
 	})
 
-	sdk.AddTool(server, &sdk.Tool{
+	readTool(server, &sdk.Tool{
 		Name: "search",
 		Description: "Full text search over everything that has text: prepared files, uploads " +
 			"and the originals that were run through extract_text. An original nobody has " +

@@ -64,13 +64,40 @@ function login() {
 
 async function home() {
   const modules = await api('/modules')
-  app.innerHTML = modules.length
-    ? `<div class="tiles">${modules.map((m) => `
-        <a class="tile ${m.active ? '' : 'ended'}" href="#/k/${m.id}">
-          <span class="name">${esc(m.name)}</span>
-          <span class="muted small">${esc(m.semester || m.shortname)} · ${m.file_count} Dateien</span>
-        </a>`).join('')}</div>`
-    : `<p class="empty">Noch keine Kurse. <a href="#/settings" style="color:var(--accent)">Moodle verbinden →</a></p>`
+  if (!modules.length) {
+    app.innerHTML = `<p class="empty">Noch keine Kurse. <a href="#/settings" style="color:var(--accent)">Moodle verbinden →</a></p>`
+    return
+  }
+  // Archived by hand or ended in Moodle: out of the way, folded under the tiles.
+  const away = (m) => m.archived || !m.active
+  const shelf = modules.filter(away)
+  app.innerHTML = `
+    <div class="tiles">${modules.filter((m) => !away(m)).map(tile).join('')}</div>
+    ${shelf.length ? `
+      <details class="shelf">
+        <summary>Archiv (${shelf.length})</summary>
+        <div class="tiles">${shelf.map(tile).join('')}</div>
+      </details>` : ''}`
+  for (const btn of app.querySelectorAll('[data-archive]')) {
+    btn.onclick = async (e) => {
+      e.preventDefault()
+      await api(`/modules/${btn.dataset.id}/archived`, { method: 'PUT', body: { archived: btn.dataset.archive === '1' } })
+      route()
+    }
+  }
+}
+
+function tile(m) {
+  // An ended course stays in the archive, so it gets no button to leave it.
+  const move = m.archived
+    ? `<button class="move" data-id="${m.id}" data-archive="0" title="Zurückholen">↑</button>`
+    : m.active ? `<button class="move" data-id="${m.id}" data-archive="1" title="Ins Archiv">↓</button>` : ''
+  return `
+    <a class="tile" href="#/k/${m.id}">
+      ${move}
+      <span class="name">${esc(m.name)}</span>
+      <span class="muted small">${esc(m.semester || m.shortname)} · ${m.file_count} Dateien</span>
+    </a>`
 }
 
 // ---------- course ----------
@@ -261,9 +288,18 @@ async function edit(f, moduleId) {
 // ---------- settings ----------
 
 async function settings() {
-  const [moodle, sync, tokens] = await Promise.all([api('/moodle'), api('/sync'), api('/mcp')])
+  // Reading is open; the settings hold the token, so they need the login.
+  if (!(await api('/session')).write) return login()
+  const [moodle, sync, mcp] = await Promise.all([api('/moodle'), api('/sync'), api('/mcp')])
   const mcpUrl = location.origin + '/mcp'
-  const cmd = (name, token) => `claude mcp add --transport http ${name} ${mcpUrl} --header "Authorization: Bearer ${token}"`
+  const cmd = `claude mcp add --transport http noodle ${mcpUrl} --header "Authorization: Bearer ${mcp.token}"`
+  // Claude Code rules: reading tools run unasked, writing tools always ask.
+  const rules = JSON.stringify({
+    permissions: {
+      allow: mcp.read_tools.map((t) => `mcp__noodle__${t}`),
+      ask: mcp.write_tools.map((t) => `mcp__noodle__${t}`),
+    },
+  }, null, 2)
   app.innerHTML = `
     <a class="back" href="#/">← Kurse</a>
     <h1 style="margin-bottom:18px">Einstellungen</h1>
@@ -287,7 +323,9 @@ async function settings() {
 
     <div class="card">
       <h2>MCP</h2>
-      ${copyRow(cmd('noodle', tokens.token))}
+      ${copyRow(cmd)}
+      <p class="muted small">Lesen ohne Nachfrage, Schreiben immer mit – in <code>.claude/settings.json</code>:</p>
+      <div class="copy"><pre>${esc(rules)}</pre><button class="btn ghost" data-copy="${esc(rules)}">Kopieren</button></div>
     </div>
 
     <button class="btn ghost" id="logout">Abmelden</button>`

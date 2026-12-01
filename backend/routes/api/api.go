@@ -24,8 +24,10 @@ type Handler struct {
 	Moodle  *moodle.Client
 	// DefaultInterval is the sync interval from the configuration file.
 	DefaultInterval time.Duration
-	// Token is handed to a caller that already holds it, for the MCP setup.
-	Token string
+	// Token is handed to a caller that already holds it, for the MCP setup,
+	// together with the tool names a client's permission rules need.
+	Token     string
+	ToolNames func() (read, write []string)
 }
 
 // FullAccess is set in the request locals by the auth middleware when the
@@ -50,6 +52,7 @@ func Register(r fiber.Router, h *Handler) {
 	r.Get("/modules/:id/areas", h.listModuleAreas)
 	r.Delete("/modules/:id", h.deleteModule)
 	r.Put("/modules/:id/description", h.putDescription)
+	r.Put("/modules/:id/archived", h.putArchived)
 
 	r.Get("/modules/:id/files", h.listFiles)
 	r.Get("/modules/:id/zip", h.zipModule)

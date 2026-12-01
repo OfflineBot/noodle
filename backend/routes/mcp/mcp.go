@@ -6,7 +6,9 @@ package mcp
 import (
 	"database/sql"
 	"net/http"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -131,4 +133,47 @@ func newServer(d Deps, role Role) *sdk.Server {
 		addWriteTools(server, d)
 	}
 	return server
+}
+
+var (
+	toolsMu    sync.Mutex
+	writeTools = map[string]bool{} // tool name -> whether it writes
+)
+
+// readTool registers a tool that only reads: a client may run it unasked.
+func readTool[In, Out any](s *sdk.Server, t *sdk.Tool, h sdk.ToolHandlerFor[In, Out]) {
+	t.Annotations = &sdk.ToolAnnotations{ReadOnlyHint: true}
+	register(t.Name, false)
+	sdk.AddTool(s, t, h)
+}
+
+// writeTool registers a tool that changes data: a client should ask first.
+func writeTool[In, Out any](s *sdk.Server, t *sdk.Tool, h sdk.ToolHandlerFor[In, Out]) {
+	destructive := true
+	t.Annotations = &sdk.ToolAnnotations{DestructiveHint: &destructive}
+	register(t.Name, true)
+	sdk.AddTool(s, t, h)
+}
+
+func register(name string, writes bool) {
+	toolsMu.Lock()
+	defer toolsMu.Unlock()
+	writeTools[name] = writes
+}
+
+// ToolNames lists the reading and the writing tools, sorted, for a client's
+// permission rules. It knows the tools once a Handler was built.
+func ToolNames() (read, write []string) {
+	toolsMu.Lock()
+	defer toolsMu.Unlock()
+	for name, writes := range writeTools {
+		if writes {
+			write = append(write, name)
+		} else {
+			read = append(read, name)
+		}
+	}
+	sort.Strings(read)
+	sort.Strings(write)
+	return read, write
 }
