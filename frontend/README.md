@@ -68,6 +68,7 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | `PUT` | `/api/modules/:id/description` | `{markdown}` |
 | `PUT` | `/api/modules/:id/archived` | `{archived}`, folds it into the archive |
 | `GET` | `/api/modules/:id/files?area=` | the files, `area` optional |
+| `GET` | `/api/modules/:id/zip` | the whole module as one zip - needs the token |
 | `GET` | `/api/modules/:id/zip` | every file of the module as one zip, a folder per area |
 | `POST` | `/api/modules/:id/files` | multipart `file`, `area`, `kind` → `{id}` |
 | `POST` | `/api/modules/:id/markdown` | `{area, kind, title, body_md, source_files, is_ai, generated_by}` → `{id}` |

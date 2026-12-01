@@ -17,7 +17,11 @@ func TestModuleZipHoldsEveryFileInItsAreaFolder(t *testing.T) {
 		}
 	}
 
-	code, body := call(t, app, http.MethodGet, "/api/modules/1/zip", "read", "")
+	// A whole module in one request needs the token, not just a reader.
+	if code, _ := call(t, app, http.MethodGet, "/api/modules/1/zip", "read", ""); code != http.StatusForbidden {
+		t.Fatalf("zip for a reader: %d", code)
+	}
+	code, body := call(t, app, http.MethodGet, "/api/modules/1/zip", "write", "")
 	if code != http.StatusOK {
 		t.Fatalf("zip: %d %s", code, body)
 	}

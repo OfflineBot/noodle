@@ -68,9 +68,10 @@ through the API, so a credential never passes through an agent's context.
 
 ## REST API
 
-All paths under `/api`. `GET` and `HEAD` are open; everything else needs
-`Authorization: Bearer $DS_TOKEN` or the session cookie `POST /api/login` sets
-from the website password. Errors come back as `{"error": "…"}`.
+All paths under `/api`. `GET` and `HEAD` are open, apart from the two marked
+**token**; everything else needs `Authorization: Bearer $DS_TOKEN` or the session
+cookie `POST /api/login` sets from the website password. Errors come back as
+`{"error": "…"}`.
 
 | | | |
 |---|---|---|
@@ -87,7 +88,7 @@ from the website password. Errors come back as `{"error": "…"}`.
 | `GET` | `/modules/:id/files?area=` | the files of a module |
 | `POST` | `/modules/:id/files` | upload, multipart `file`, `area`, `kind` |
 | `POST` | `/modules/:id/markdown` | write a markdown file into an area |
-| `GET` | `/modules/:id/zip` | every file of the module as one zip |
+| `GET` | `/modules/:id/zip` | every file of the module as one zip - **token** |
 | `GET` `PUT` `DELETE` | `/files/:id` | metadata, title and kind, or delete |
 | `GET` | `/files/:id/raw` | the file itself, original bytes |
 | `GET` | `/files/:id/text` | its extracted text |
@@ -99,6 +100,6 @@ from the website password. Errors come back as `{"error": "…"}`.
 | `GET` `PUT` | `/settings` | sync interval and the big file limit |
 | `GET` `PUT` `DELETE` | `/moodle` | connection status, store it, or drop it |
 | `POST` | `/moodle/check` | test the connection step by step |
-| `GET` | `/mcp` | the token, for a caller that already holds it |
+| `GET` | `/mcp` | the token and the tool names - **token** |
 | `GET` | `/logs?limit=` | the stored log |
 | `GET` | `/healthz` | |
