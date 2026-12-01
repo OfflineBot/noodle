@@ -265,11 +265,11 @@ async function course(id, tab, sub) {
   const [m, areas] = await Promise.all([api(`/modules/${id}`), api(`/modules/${id}/areas`)])
   const base = `#/k/${id}`
   const count = Object.fromEntries(areas.map((a) => [a.key, a.count]))
-  // Three places, each said plainly, each with how much is in it.
+  // Three places, one line, each with how much is in it.
   const tabs = [
-    ['original', 'Original', 'straight from Moodle', count.original || 0],
-    ['processed', 'Processed', 'written for studying', (count.exercises || 0) + (count.ai || 0) + (count.exams || 0)],
-    ['info', 'Info', 'exam, professor, notes', count.own || 0],
+    ['original', 'Original', count.original || 0],
+    ['processed', 'Processed', (count.exercises || 0) + (count.ai || 0) + (count.exams || 0)],
+    ['info', 'Info', count.own || 0],
   ]
   app.innerHTML = `
     <div class="head">
@@ -282,11 +282,8 @@ async function course(id, tab, sub) {
         ${canWrite ? `<button class="ghost" id="archive">${m.archived ? 'Unarchive' : 'Archive'}</button>` : ''}
       </div>
     </div>
-    <nav class="segments">${tabs.map(([k, t, hint, n]) => `
-      <a href="${base}/${k}" class="${k === tab ? 'on' : ''}">
-        <span class="label">${t} <span class="count">${n}</span></span>
-        <span class="hint">${hint}</span>
-      </a>`).join('')}</nav>
+    <nav class="segments">${tabs.map(([k, t, n]) => `
+      <a href="${base}/${k}" class="${k === tab ? 'on' : ''}">${t}<span class="count">${n}</span></a>`).join('')}</nav>
     <section id="content"></section>`
 
   const archive = document.getElementById('archive')

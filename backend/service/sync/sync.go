@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
+	"github.com/OfflineBot/noodle/backend/service/extract"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
 	"github.com/OfflineBot/noodle/backend/service/moodle"
 	"github.com/OfflineBot/noodle/backend/store"
@@ -298,6 +299,34 @@ func (s *Service) syncCourseText(moduleID int, course moodle.Course) (int, error
 	return fileID, store.SetExtraction(s.db, fileID, body, "markdown")
 }
 
+// maxIndexed caps what is read straight into the search index. A text file is
+// small; a saved web page can be large, and a book's worth of markup helps
+// nobody find anything.
+const maxIndexed = 2 << 20
+
+// indexText keeps a file searchable the moment it arrives, for the types that
+// are text already: a .txt, a markdown file, the html of a Moodle page. The
+// file itself stays exactly as Moodle handed it over - this only reads it. A
+// pdf, a recording or a slide deck is left alone until someone asks for it with
+// extract_text, which is what keeps a sync from turning into an hour of
+// conversion.
+func (s *Service) indexText(file store.File) {
+	switch file.DocType {
+	case "text", "markdown", "html":
+	default:
+		return
+	}
+	if file.Size > maxIndexed {
+		return
+	}
+	path, err := s.files.Path(file.RelPath)
+	if err != nil {
+		slog.Warn("text not indexed", "file", file.Filename, "err", err)
+		return
+	}
+	extract.Store(s.db, file.ID, path, file.Mime, file.Filename)
+}
+
 func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) error {
 	textID, err := s.syncCourseText(moduleID, course)
 	if err != nil {
@@ -338,6 +367,18 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 						return err
 					}
 				}
+				// What an older version decided about this file is corrected
+				// without downloading it again: its type, and whether its text
+				// is in the index at all.
+				if kind := moodle.DocType(rf.Mime, rf.Name); kind != existing.DocType {
+					if err := store.UpdateFileType(s.db, existing.ID, kind); err != nil {
+						return err
+					}
+					existing.DocType = kind
+				}
+				if !existing.HasText {
+					s.indexText(existing)
+				}
 				continue
 			}
 		}
@@ -370,6 +411,8 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 				return err
 			}
 			seen[id] = true
+			row.ID = id
+			s.indexText(row)
 			stats.Added++
 		case existing.SHA256 == saved.SHA256 && existing.RelPath == saved.RelPath:
 			// Only the Moodle timestamp moved; the content is unchanged.
@@ -380,6 +423,8 @@ func (s *Service) syncModule(moduleID int, course moodle.Course, stats *Stats) e
 			if err := store.ReplaceFile(s.db, existing.ID, row); err != nil {
 				return err
 			}
+			row.ID = existing.ID
+			s.indexText(row)
 			// An older version may sit under a different name.
 			if existing.RelPath != "" && existing.RelPath != saved.RelPath {
 				if err := s.files.Remove(existing.RelPath); err != nil {

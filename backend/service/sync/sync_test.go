@@ -89,9 +89,11 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 		t.Fatalf("file count = %d, want 2", module.FileCount)
 	}
 
-	// Originals are stored as they came and carry no text of their own.
-	if hits, err := store.Search(service.db, "Normalformen", 0, 10); err != nil || len(hits) != 0 {
-		t.Fatalf("an original must not be indexed: %+v %v", hits, err)
+	// A text file is text already, so its words are searchable at once; the
+	// file itself is still exactly what Moodle handed over.
+	hits, err := store.Search(service.db, "Normalformen", 0, 10)
+	if err != nil || len(hits) != 1 || hits[0].Match != store.MatchText {
+		t.Fatalf("a text original has to be searchable: %+v %v", hits, err)
 	}
 
 	// Changed in Moodle: the old version is replaced, derived content dropped.
@@ -463,5 +465,77 @@ func TestCourseTextBecomesAFile(t *testing.T) {
 		if f.Filename == CourseText {
 			t.Fatal("the file stayed although the page has no text left")
 		}
+	}
+}
+
+// What is not text stays untouched until someone asks: a sync is not an hour of
+// conversion, and a pdf says nothing until extract_text has run.
+func TestOnlyTextIsIndexedOnArrival(t *testing.T) {
+	src := &fakeSource{
+		files: []moodle.File{
+			{Name: "skript.pdf", URL: "https://m/1/skript.pdf", Mime: "application/pdf", Modified: 1},
+			{Name: "notizen.txt", URL: "https://m/1/notizen.txt", Mime: "text/plain", Modified: 1},
+		},
+		bodies: map[string]string{
+			"https://m/1/skript.pdf":  "%PDF-1.4 Deckungsbeitrag",
+			"https://m/1/notizen.txt": "Deckungsbeitrag",
+		},
+	}
+	service, _ := newService(t, src)
+	if _, err := service.Run("scheduler"); err != nil {
+		t.Fatal(err)
+	}
+
+	hits, err := store.Search(service.db, "Deckungsbeitrag", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text []string
+	for _, h := range hits {
+		if h.Match == store.MatchText {
+			text = append(text, h.Filename)
+		}
+	}
+	if len(text) != 1 || text[0] != "notizen.txt" {
+		t.Fatalf("indexed by text: %v, want only notizen.txt", text)
+	}
+}
+
+// A file an older version stored under the wrong type is corrected without
+// downloading it again, and its text lands in the index on that run.
+func TestUnchangedFileGetsItsTypeAndText(t *testing.T) {
+	src := &fakeSource{
+		files:  []moodle.File{{Name: "ET01.txt", URL: "https://m/1/ET01.txt", Mime: "text/plain", Modified: 7}},
+		bodies: map[string]string{"https://m/1/ET01.txt": "Geld einzahlen"},
+	}
+	service, _ := newService(t, src)
+	if _, err := service.Run("scheduler"); err != nil {
+		t.Fatal(err)
+	}
+	files, err := store.ListFiles(service.db, 1, areas.Original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 {
+		t.Fatalf("files = %+v", files)
+	}
+
+	// As an older sync left it: judged "other", never indexed.
+	if err := store.UpdateFileType(service.db, files[0].ID, "other"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.db.Exec(`DELETE FROM extractions WHERE file_id = ?`, files[0].ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := service.Run("scheduler"); err != nil {
+		t.Fatal(err)
+	}
+	fixed, err := store.GetFile(service.db, files[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fixed.DocType != "text" || !fixed.HasText {
+		t.Fatalf("not corrected: %+v", fixed)
 	}
 }
