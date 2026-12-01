@@ -21,6 +21,17 @@ type okOutput struct {
 
 func addWriteTools(server *sdk.Server, d Deps) {
 	sdk.AddTool(server, &sdk.Tool{
+		Name: "set_overview",
+		Description: "Replace the overview across all modules. Read it first and keep what " +
+			"the user wrote there.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		Markdown string `json:"markdown"`
+	}) (*sdk.CallToolResult, okOutput, error) {
+		err := store.SetOverview(d.DB, in.Markdown)
+		return nil, okOutput{OK: err == nil}, err
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
 		Name:        "update_module_description",
 		Description: "Replace the markdown description of a module (exam format, topics, notes).",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
@@ -102,17 +113,13 @@ func addWriteTools(server *sdk.Server, d Deps) {
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
-		Name: "update_file",
-		Description: "Change a file: its title, its kind, and whether it is archived. " +
-			"Archiving keeps the file but marks it as not worth the context, so it drops " +
-			"out of the listings and the search; archived=false brings it back.",
+		Name:        "update_file",
+		Description: "Change a file: its title, its kind, and the originals it came from.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
-		FileID         int    `json:"file_id"`
-		Title          string `json:"title,omitempty" jsonschema:"empty keeps the current title"`
-		Kind           string `json:"kind,omitempty" jsonschema:"empty keeps the current kind"`
-		Archived       *bool  `json:"archived,omitempty"`
-		ArchivedReason string `json:"archived_reason,omitempty" jsonschema:"why it is not worth using"`
-		SourceFileIDs  []int  `json:"source_file_ids,omitempty"`
+		FileID        int    `json:"file_id"`
+		Title         string `json:"title,omitempty" jsonschema:"empty keeps the current title"`
+		Kind          string `json:"kind,omitempty" jsonschema:"empty keeps the current kind"`
+		SourceFileIDs []int  `json:"source_file_ids,omitempty"`
 	}) (*sdk.CallToolResult, okOutput, error) {
 		if in.Title != "" || in.Kind != "" {
 			if err := d.Content.UpdateMeta(in.FileID, in.Title, in.Kind); err != nil {
@@ -121,11 +128,6 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		}
 		if in.SourceFileIDs != nil {
 			if err := store.SetFileSources(d.DB, in.FileID, in.SourceFileIDs); err != nil {
-				return nil, okOutput{}, err
-			}
-		}
-		if in.Archived != nil {
-			if err := d.Content.SetArchived(in.FileID, *in.Archived, in.ArchivedReason); err != nil {
 				return nil, okOutput{}, err
 			}
 		}
@@ -162,8 +164,8 @@ func addWriteTools(server *sdk.Server, d Deps) {
 
 	sdk.AddTool(server, &sdk.Tool{
 		Name: "set_settings",
-		Description: "Change the sync interval, and the size from which new originals arrive " +
-			"archived, so their text never lands in a context by accident (0 means no limit).",
+		Description: "Change the sync interval, and the size from which a file is marked as " +
+			"big (0 turns the mark off).",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		SyncIntervalMinutes *int `json:"sync_interval_minutes,omitempty"`
 		MaxFileMB           *int `json:"max_file_mb,omitempty"`

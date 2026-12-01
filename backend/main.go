@@ -19,6 +19,7 @@ import (
 	"github.com/OfflineBot/noodle/backend/routes/web"
 	"github.com/OfflineBot/noodle/backend/service/content"
 	"github.com/OfflineBot/noodle/backend/service/filestore"
+	"github.com/OfflineBot/noodle/backend/service/logs"
 	"github.com/OfflineBot/noodle/backend/service/moodle"
 	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 	"github.com/OfflineBot/noodle/backend/store"
@@ -42,7 +43,7 @@ func run(configPath string) error {
 	if err != nil {
 		return err
 	}
-	setupLogging(cfg.LogLevel)
+	level := setupLogging(cfg.LogLevel)
 
 	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
 		return err
@@ -57,6 +58,8 @@ func run(configPath string) error {
 	if err != nil {
 		return err
 	}
+	// From here on the log is kept in the database too, for the settings page.
+	slog.SetDefault(slog.New(logs.NewHandler(db, textHandler(level))))
 
 	if err := pruneFiles(db, files); err != nil {
 		slog.Warn("orphaned files not removed", "err", err)
@@ -73,6 +76,8 @@ func run(configPath string) error {
 	engine := html.New(filepath.Join(cfg.FrontendDir, "views"), ".html")
 	engine.AddFunc("md", web.Markdown)
 	engine.AddFunc("size", web.Size)
+	engine.AddFunc("when", web.When)
+	engine.AddFunc("mark", web.Mark)
 	app := fiber.New(fiber.Config{
 		Views:                 engine,
 		DisableStartupMessage: true,
@@ -80,7 +85,6 @@ func run(configPath string) error {
 		BodyLimit:             256 * 1024 * 1024,
 	})
 	contentService := content.New(db, files)
-	contentService.SetFetcher(syncService.FetchFile)
 
 	routes.Register(app, routes.Deps{
 		Cfg:     cfg,
@@ -148,10 +152,15 @@ func errorHandler(c *fiber.Ctx, err error) error {
 	return nil
 }
 
-func setupLogging(level string) {
+func setupLogging(level string) slog.Level {
 	var l slog.Level
 	if err := l.UnmarshalText([]byte(level)); err != nil {
 		l = slog.LevelInfo
 	}
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: l})))
+	slog.SetDefault(slog.New(textHandler(l)))
+	return l
+}
+
+func textHandler(level slog.Level) slog.Handler {
+	return slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})
 }

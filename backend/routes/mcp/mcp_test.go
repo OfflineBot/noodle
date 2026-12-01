@@ -47,10 +47,10 @@ func testHandler(t *testing.T) http.Handler {
 
 	contentService := content.New(db, files)
 	syncService := syncsvc.New(db, stubSource{}, files)
-	contentService.SetFetcher(syncService.FetchFile)
 
 	return Handler(Deps{
 		DB:              db,
+		Files:           files,
 		Content:         contentService,
 		Sync:            syncService,
 		Version:         "test",
@@ -189,7 +189,7 @@ func TestOriginalAreaIsRejected(t *testing.T) {
 	}
 }
 
-func TestModuleUploadAndArchiveThroughMCP(t *testing.T) {
+func TestModuleAndFileWritesThroughMCP(t *testing.T) {
 	handler := testHandler(t)
 
 	// A subject without a Moodle course.
@@ -219,55 +219,24 @@ func TestModuleUploadAndArchiveThroughMCP(t *testing.T) {
 	if hits == nil {
 		t.Fatal("the uploaded file must be searchable")
 	}
-
-	// Archiving takes it out of the listings and the search.
-	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":
-		{"name":"update_file","arguments":{"file_id":`+strconv.Itoa(fileID)+`,"archived":true,
-		"archived_reason":"not relevant"}}}`)
-	if response["result"].(map[string]any)["isError"] == true {
-		t.Fatalf("update_file failed: %v", response["result"])
-	}
-	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":
-		{"name":"search","arguments":{"query":"Grenzwert"}}}`)
-	if h := response["result"].(map[string]any)["structuredContent"].(map[string]any)["hits"]; h != nil {
-		t.Fatalf("an archived file must not be searchable: %v", h)
-	}
-	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":
-		{"name":"list_files","arguments":{"module_id":`+strconv.Itoa(moduleID)+`,"archived":true}}}`)
-	files := response["result"].(map[string]any)["structuredContent"].(map[string]any)["files"].([]any)
-	if len(files) != 1 || files[0].(map[string]any)["archived_reason"] != "not relevant" {
-		t.Fatalf("archived listing = %v", files)
-	}
-
-	// Reading it costs context, so it takes a second ask - and then works.
-	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":15,"method":"tools/call","params":
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":
 		{"name":"get_file_text","arguments":{"file_id":`+strconv.Itoa(fileID)+`}}}`)
-	if response["result"].(map[string]any)["isError"] != true {
-		t.Fatalf("an archived file must not be handed out by itself: %v", response["result"])
-	}
-	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":16,"method":"tools/call","params":
-		{"name":"get_file_text","arguments":{"file_id":`+strconv.Itoa(fileID)+`,"include_archived":true}}}`)
 	text := response["result"].(map[string]any)["structuredContent"].(map[string]any)
 	if !strings.Contains(text["text"].(string), "Grenzwert") {
-		t.Fatalf("the archive must be readable on request: %v", text)
-	}
-	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":17,"method":"tools/call","params":
-		{"name":"search","arguments":{"query":"Grenzwert","include_archived":true}}}`)
-	if h := response["result"].(map[string]any)["structuredContent"].(map[string]any)["hits"]; h == nil {
-		t.Fatal("the archive must be searchable on request")
+		t.Fatalf("get_file_text = %v", text)
 	}
 
-	// Settings are readable and writable through MCP.
-	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":11,"method":"tools/call","params":
-		{"name":"set_settings","arguments":{"max_file_mb":25,"sync_interval_minutes":45}}}`)
+	// The overview belongs to no module and is read and written like this.
+	_, response = post(t, handler, "write", `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":
+		{"name":"set_overview","arguments":{"markdown":"# Plan\nAnalysis first"}}}`)
 	if response["result"].(map[string]any)["isError"] == true {
-		t.Fatalf("set_settings failed: %v", response["result"])
+		t.Fatalf("set_overview failed: %v", response["result"])
 	}
-	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":12,"method":"tools/call","params":
-		{"name":"get_settings","arguments":{}}}`)
-	settings := response["result"].(map[string]any)["structuredContent"].(map[string]any)
-	if settings["max_file_mb"] != float64(25) || settings["sync_interval_minutes"] != float64(45) {
-		t.Fatalf("settings = %v", settings)
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":
+		{"name":"get_overview","arguments":{}}}`)
+	overview := response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if !strings.Contains(overview["markdown"].(string), "Analysis first") {
+		t.Fatalf("get_overview = %v", overview)
 	}
 
 	// Every module can go again, Moodle modules included.

@@ -19,7 +19,6 @@ type moduleInput struct {
 type areaInput struct {
 	ModuleID int    `json:"module_id"`
 	Area     string `json:"area,omitempty" jsonschema:"one of the area keys from list_areas; empty returns every area"`
-	Archived bool   `json:"archived,omitempty" jsonschema:"true lists the archived files instead of the active ones"`
 }
 
 type areaInfo struct {
@@ -42,6 +41,20 @@ func addReadTools(server *sdk.Server, d Deps) {
 			Areas []areaInfo `json:"areas"`
 		}{Areas: areaInfos(nil)}
 		return nil, out, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name: "get_overview",
+		Description: "Read the overview: one markdown document across all modules, for what " +
+			"holds for the whole exam phase - dates, priorities, how the user wants to work. " +
+			"Read this first.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
+		Markdown string `json:"markdown"`
+	}, error) {
+		body, err := store.Overview(d.DB)
+		return nil, struct {
+			Markdown string `json:"markdown"`
+		}{Markdown: body}, err
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
@@ -81,27 +94,21 @@ func addReadTools(server *sdk.Server, d Deps) {
 
 	sdk.AddTool(server, &sdk.Tool{
 		Name: "list_files",
-		Description: "List the active files of a module. Every area holds files: the originals " +
-			"from Moodle, and the markdown files and uploads of the other areas. Pass " +
-			"archived=true for the archived ones, which are downloaded and readable but " +
-			"marked as not worth the context.",
+		Description: "List the files of a module. Every area holds files: the originals from " +
+			"Moodle, and the markdown files and uploads of the other areas. A file with " +
+			"big=true is above the size limit, so check its size before reading it.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in areaInput) (*sdk.CallToolResult, struct {
 		Files []store.File `json:"files"`
 	}, error) {
-		list := store.ListFiles
-		if in.Archived {
-			list = store.ListArchivedFiles
-		}
-		files, err := list(d.DB, in.ModuleID, in.Area)
+		files, err := store.ListFiles(d.DB, in.ModuleID, in.Area)
 		return nil, struct {
 			Files []store.File `json:"files"`
 		}{Files: files}, err
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
-		Name: "get_settings",
-		Description: "Read the sync interval and the size from which new originals arrive " +
-			"archived.",
+		Name:        "get_settings",
+		Description: "Read the sync interval and the size from which a file is marked as big.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, _ emptyInput) (*sdk.CallToolResult, struct {
 		SyncIntervalMinutes int `json:"sync_interval_minutes"`
 		MaxFileMB           int `json:"max_file_mb"`
@@ -132,60 +139,94 @@ func addReadTools(server *sdk.Server, d Deps) {
 	sdk.AddTool(server, &sdk.Tool{
 		Name: "get_file_text",
 		Description: "Read the text of a file: the markdown of a prepared file, or the text " +
-			"extracted from an original. The file itself is never changed. An archived file " +
-			"is refused unless include_archived is set, because its text is long and was " +
-			"marked as not worth reading.",
+			"extracted from an original. The file itself is never changed. Images have no " +
+			"text; read those with get_file_image.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
-		FileID          int  `json:"file_id"`
-		IncludeArchived bool `json:"include_archived,omitempty" jsonschema:"read an archived file anyway"`
+		FileID int `json:"file_id"`
 	}) (*sdk.CallToolResult, struct {
 		FileID   int    `json:"file_id"`
 		Filename string `json:"filename"`
+		Size     int64  `json:"size"`
+		Big      bool   `json:"big,omitempty"`
 		Text     string `json:"text"`
-		Archived bool   `json:"archived,omitempty"`
 	}, error) {
 		type out = struct {
 			FileID   int    `json:"file_id"`
 			Filename string `json:"filename"`
+			Size     int64  `json:"size"`
+			Big      bool   `json:"big,omitempty"`
 			Text     string `json:"text"`
-			Archived bool   `json:"archived,omitempty"`
 		}
 		file, err := store.GetFile(d.DB, in.FileID)
 		if err != nil {
 			return nil, out{}, err
 		}
-		if file.Archived && !in.IncludeArchived {
-			return nil, out{}, fmt.Errorf("%q is archived (%s, %s) and reading it would cost "+
-				"a lot of context; pass include_archived=true to read it anyway",
-				file.Filename, file.ArchivedReason, humanSize(file.Size))
-		}
 		text, err := store.GetExtraction(d.DB, in.FileID)
 		if err != nil {
+			if file.DocType == "image" {
+				return nil, out{}, fmt.Errorf("%q is an image; read it with get_file_image",
+					file.Filename)
+			}
 			return nil, out{}, fmt.Errorf("no extracted text for %q: %w", file.Filename, err)
 		}
-		return nil, out{FileID: file.ID, Filename: file.Filename, Text: text, Archived: file.Archived}, nil
+		return nil, out{FileID: file.ID, Filename: file.Filename, Size: file.Size,
+			Big: file.Big, Text: text}, nil
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
-		Name: "search",
-		Description: "Full text search over the text of all active files. Archived files are " +
-			"left out unless include_archived is set.",
+		Name: "get_file_image",
+		Description: "Read a picture: a photographed old exam, a scan, a diagram. The image " +
+			"comes back as image content to look at, which beats any text extraction. Up to " +
+			"8 MB.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
-		Query           string `json:"query"`
-		ModuleID        int    `json:"module_id,omitempty" jsonschema:"limit the search to one module"`
-		Limit           int    `json:"limit,omitempty"`
-		IncludeArchived bool   `json:"include_archived,omitempty" jsonschema:"also search the archive"`
+		FileID int `json:"file_id"`
+	}) (*sdk.CallToolResult, any, error) {
+		file, err := store.GetFile(d.DB, in.FileID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if file.DocType != "image" {
+			return nil, nil, fmt.Errorf("%q is not an image; use get_file_text", file.Filename)
+		}
+		if file.Size > maxImageBytes {
+			return nil, nil, fmt.Errorf("%q is %s, larger than the %d MB an image may have here",
+				file.Filename, humanSize(file.Size), maxImageBytes/(1024*1024))
+		}
+		raw, err := d.Files.Read(file.RelPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		mime := file.Mime
+		if mime == "" {
+			mime = "image/png"
+		}
+		return &sdk.CallToolResult{Content: []sdk.Content{
+			&sdk.TextContent{Text: file.Filename},
+			&sdk.ImageContent{Data: raw, MIMEType: mime},
+		}}, nil, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "search",
+		Description: "Full text search over the text of every file.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		Query    string `json:"query"`
+		ModuleID int    `json:"module_id,omitempty" jsonschema:"limit the search to one module"`
+		Limit    int    `json:"limit,omitempty"`
 	}) (*sdk.CallToolResult, struct {
 		Hits []store.SearchHit `json:"hits"`
 	}, error) {
-		hits, err := store.Search(d.DB, in.Query, in.ModuleID, in.Limit, in.IncludeArchived)
+		hits, err := store.Search(d.DB, in.Query, in.ModuleID, in.Limit)
 		return nil, struct {
 			Hits []store.SearchHit `json:"hits"`
 		}{Hits: hits}, err
 	})
 }
 
-// humanSize keeps the refusal of an archived file short and readable.
+// maxImageBytes keeps a base64 image inside a reasonable JSON-RPC message.
+const maxImageBytes = 8 * 1024 * 1024
+
+// humanSize keeps a message about a file size short and readable.
 func humanSize(bytes int64) string {
 	switch {
 	case bytes >= 1024*1024:

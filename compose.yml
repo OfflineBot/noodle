@@ -8,6 +8,7 @@ services:
       DS_ADDR: 0.0.0.0:19080
       DS_DATA_DIR: /data
       DS_FRONTEND_DIR: /app/frontend
+      TZ: ${TZ:-Europe/Berlin}
     volumes:
       - ./data:/data
     ports:

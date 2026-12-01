@@ -22,6 +22,36 @@ func (h *Handler) listAreas(c *fiber.Ctx) error {
 	return c.JSON(out)
 }
 
+// getOverview returns the markdown that spans all modules.
+func (h *Handler) getOverview(c *fiber.Ctx) error {
+	body, err := store.Overview(h.DB)
+	if err != nil {
+		return fail(err)
+	}
+	return c.JSON(fiber.Map{"markdown": body})
+}
+
+func (h *Handler) putOverview(c *fiber.Ctx) error {
+	var body struct {
+		Markdown string `json:"markdown"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
+	}
+	if err := store.SetOverview(h.DB, body.Markdown); err != nil {
+		return fail(err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
+func (h *Handler) listLogs(c *fiber.Ctx) error {
+	entries, err := store.ListLogs(h.DB, c.QueryInt("limit"))
+	if err != nil {
+		return fail(err)
+	}
+	return c.JSON(entries)
+}
+
 func (h *Handler) listModules(c *fiber.Ctx) error {
 	modules, err := store.ListModules(h.DB)
 	if err != nil {
@@ -59,17 +89,12 @@ func (h *Handler) putDescription(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-// listFiles returns the active files, or the archived ones with archived=1.
 func (h *Handler) listFiles(c *fiber.Ctx) error {
 	moduleID, err := id(c)
 	if err != nil {
 		return err
 	}
-	list := store.ListFiles
-	if c.QueryBool("archived") {
-		list = store.ListArchivedFiles
-	}
-	files, err := list(h.DB, moduleID, c.Query("area"))
+	files, err := store.ListFiles(h.DB, moduleID, c.Query("area"))
 	if err != nil {
 		return fail(err)
 	}
@@ -121,23 +146,17 @@ func (h *Handler) updateFile(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-// setArchived marks a file as not used, or brings it back into use.
-func (h *Handler) setArchived(c *fiber.Ctx) error {
+// readImage runs OCR on an image, the one case where a picture gets text.
+func (h *Handler) readImage(c *fiber.Ctx) error {
 	fileID, err := id(c)
 	if err != nil {
 		return err
 	}
-	var body struct {
-		Archived bool   `json:"archived"`
-		Reason   string `json:"reason"`
-	}
-	if err := c.BodyParser(&body); err != nil {
-		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
-	}
-	if err := h.Content.SetArchived(fileID, body.Archived, body.Reason); err != nil {
+	text, err := h.Content.ReadImage(fileID)
+	if err != nil {
 		return fail(err)
 	}
-	return c.SendStatus(fiber.StatusNoContent)
+	return c.JSON(fiber.Map{"file_id": fileID, "text": text})
 }
 
 func (h *Handler) getSettings(c *fiber.Ctx) error {
@@ -147,8 +166,8 @@ func (h *Handler) getSettings(c *fiber.Ctx) error {
 	})
 }
 
-// putSettings changes the scheduler interval and the size from which new
-// originals are archived instead of downloaded.
+// putSettings changes the scheduler interval and the size from which a file is
+// marked as big.
 func (h *Handler) putSettings(c *fiber.Ctx) error {
 	var body struct {
 		SyncIntervalMinutes *int `json:"sync_interval_minutes"`
@@ -307,8 +326,18 @@ func (h *Handler) saveMoodle(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
-// checkMoodle reports which part of the connection works and which does not.
+// checkMoodle reports which part of the connection works and which does not. A
+// body with credentials tests those instead of the stored ones, without saving.
 func (h *Handler) checkMoodle(c *fiber.Ctx) error {
+	var body struct {
+		BaseURL  string `json:"base_url"`
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := c.BodyParser(&body); err == nil &&
+		body.BaseURL != "" && body.Username != "" && body.Password != "" {
+		return c.JSON(fiber.Map{"checks": h.Account.Probe(body.BaseURL, body.Username, body.Password)})
+	}
 	return c.JSON(fiber.Map{"checks": h.Moodle.Diagnose()})
 }
 
@@ -320,8 +349,7 @@ func (h *Handler) clearMoodle(c *fiber.Ctx) error {
 }
 
 func (h *Handler) search(c *fiber.Ctx) error {
-	hits, err := store.Search(h.DB, c.Query("q"), c.QueryInt("module"), c.QueryInt("limit"),
-		c.QueryBool("archived"))
+	hits, err := store.Search(h.DB, c.Query("q"), c.QueryInt("module"), c.QueryInt("limit"))
 	if err != nil {
 		return fail(err)
 	}
@@ -334,6 +362,13 @@ func (h *Handler) syncStatus(c *fiber.Ctx) error {
 		return fail(err)
 	}
 	return c.JSON(status)
+}
+
+func (h *Handler) dismissSyncError(c *fiber.Ctx) error {
+	if err := h.Sync.DismissError(); err != nil {
+		return fail(err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }
 
 // runSync starts the sync and returns at once; a Moodle run takes a while.

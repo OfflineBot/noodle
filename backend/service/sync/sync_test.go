@@ -85,7 +85,7 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	}
 
 	// The extracted text is searchable.
-	hits, err := store.Search(service.db, "Normalformen", 0, 10, false)
+	hits, err := store.Search(service.db, "Normalformen", 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestSyncAddsUpdatesAndDeletes(t *testing.T) {
 	if len(files) != 1 {
 		t.Fatalf("file count after delete = %d, want 1", len(files))
 	}
-	if hits, err := store.Search(service.db, "Aufgabe", 0, 10, false); err != nil || len(hits) != 0 {
+	if hits, err := store.Search(service.db, "Aufgabe", 0, 10); err != nil || len(hits) != 0 {
 		t.Fatalf("search index not cleaned: hits=%+v err=%v", hits, err)
 	}
 }
@@ -206,8 +206,8 @@ func TestOwnContentSurvivesSync(t *testing.T) {
 	}
 }
 
-func TestLargeOriginalsArriveArchived(t *testing.T) {
-	// Two megabytes of text stand in for a lecture recording.
+// Everything Moodle offers is pulled; a file above the limit is only marked.
+func TestBigOriginalsArePulledAndMarked(t *testing.T) {
 	big := "pretend this is a recording " + strings.Repeat("x", 2*1024*1024)
 	src := &fakeSource{
 		files: []moodle.File{
@@ -229,53 +229,32 @@ func TestLargeOriginalsArriveArchived(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stats.Added != 2 || stats.Archived != 1 {
-		t.Fatalf("stats = %+v, want both added and one of them archived", stats)
+	if stats.Added != 2 {
+		t.Fatalf("stats = %+v, want both files", stats)
 	}
 
-	active, err := store.ListFiles(service.db, 1, areas.Original)
+	list, err := store.ListFiles(service.db, 1, areas.Original)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(active) != 1 || active[0].Filename != "skript.txt" {
-		t.Fatalf("active files = %+v", active)
+	if len(list) != 2 {
+		t.Fatalf("both files must be listed: %+v", list)
 	}
-
-	archived, err := store.ListArchivedFiles(service.db, 1, areas.Original)
-	if err != nil {
-		t.Fatal(err)
+	for _, f := range list {
+		if (f.Filename == "vorlesung.txt") != f.Big {
+			t.Fatalf("wrong mark on %s: big=%v", f.Filename, f.Big)
+		}
+		if !f.Stored() {
+			t.Fatalf("%s was not downloaded", f.Filename)
+		}
+		if _, err := files.Open(f.RelPath); err != nil {
+			t.Fatalf("bytes missing for %s: %v", f.Filename, err)
+		}
 	}
-	if len(archived) != 1 || archived[0].ArchivedReason != "larger than 1 MB" {
-		t.Fatalf("archived files = %+v", archived)
-	}
-	// The file is there, only marked: readable on purpose, never by accident.
-	if !archived[0].Stored() {
-		t.Fatalf("an archived original is still downloaded: %+v", archived[0])
-	}
-	if _, err := files.Open(archived[0].RelPath); err != nil {
-		t.Fatalf("bytes missing on disk: %v", err)
-	}
-	if hits, err := store.Search(service.db, "pretend", 0, 10, false); err != nil || len(hits) != 0 {
-		t.Fatalf("an archived file must stay out of a plain search: %+v %v", hits, err)
-	}
-	if hits, err := store.Search(service.db, "pretend", 0, 10, true); err != nil || len(hits) != 1 {
-		t.Fatalf("the archive must be searchable on request: %+v %v", hits, err)
-	}
-
-	// A second run leaves it archived instead of taking it back into use.
-	stats, err = service.Run("manual")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stats != (Stats{}) {
-		t.Fatalf("second run changed something: %+v", stats)
-	}
-	again, err := store.ListArchivedFiles(service.db, 1, areas.Original)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(again) != 1 {
-		t.Fatalf("archive after the second run = %+v", again)
+	// A big file stays searchable and readable, it is only marked.
+	hits, err := store.Search(service.db, "recording", 0, 10)
+	if err != nil || len(hits) != 1 || !hits[0].Big {
+		t.Fatalf("big file must be searchable and marked: %+v %v", hits, err)
 	}
 }
 
@@ -299,7 +278,7 @@ func TestFilesOfTheSameNameDoNotCollide(t *testing.T) {
 	if stats.Added != 2 {
 		t.Fatalf("added = %d, want both files", stats.Added)
 	}
-	hits, err := store.Search(service.db, "Woche", 0, 10, false)
+	hits, err := store.Search(service.db, "Woche", 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

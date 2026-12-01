@@ -102,6 +102,19 @@ func (s *Store) RemoveModule(moduleID int) error {
 	return nil
 }
 
+// Read returns the whole file, for the places that hand it on as one blob.
+func (s *Store) Read(relPath string) ([]byte, error) {
+	abs, err := s.Path(relPath)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(abs)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", relPath, err)
+	}
+	return raw, nil
+}
+
 // Prune removes the directories of modules that no longer exist, which a
 // migration that deletes modules leaves behind.
 func (s *Store) Prune(keep []int) (int, error) {

@@ -17,6 +17,12 @@ type Result struct {
 	Extractor string
 }
 
+// OCR reads a photographed or scanned page on request.
+func OCR(path string) (Result, error) { return ocrText(path) }
+
+// IsImage reports whether this file is shown and read as a picture.
+func IsImage(mime, filename string) bool { return docType(mime, filename) == "image" }
+
 // Text extracts the text of the file at path, choosing the extractor by file type.
 func Text(path, mime, filename string) (Result, error) {
 	switch docType(mime, filename) {
@@ -39,7 +45,9 @@ func Text(path, mime, filename string) (Result, error) {
 	case "pptx":
 		return officeText(path, []string{"ppt/slides/slide"}, "pptx")
 	case "image":
-		return ocrText(path)
+		// An image is kept as an image: OCR on a lecture photo reads worse than
+		// a model looking at the picture, so it only runs when asked for.
+		return Result{}, ErrUnsupported
 	default:
 		return Result{}, ErrUnsupported
 	}

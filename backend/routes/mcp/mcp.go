@@ -12,6 +12,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/OfflineBot/noodle/backend/service/content"
+	"github.com/OfflineBot/noodle/backend/service/filestore"
 	syncsvc "github.com/OfflineBot/noodle/backend/service/sync"
 )
 
@@ -26,6 +27,7 @@ const (
 
 type Deps struct {
 	DB      *sql.DB
+	Files   *filestore.Store
 	Content *content.Service
 	Sync    *syncsvc.Service
 	// DefaultInterval is the sync interval from the configuration file.
@@ -84,22 +86,22 @@ A module carries active=true while Moodle still runs the course; a course that
 has ended keeps all its material but is marked active=false, so prefer the active
 ones unless the user asks about an earlier semester.
 
-Work like this: list_modules, then get_module for the exam format and topics the
+There is one overview across all modules, get_overview and set_overview: what
+holds for the whole exam phase, and the first thing to read.
+
+Work like this: get_overview, list_modules, then get_module for the exam format and topics the
 user wrote down, and read the own area first - prof_hints says what the exam will
 cover. Use search or list_files plus get_file_text to read the material, and
 write results back with write_markdown_file or upload_file, passing
 source_file_ids so every prepared file points at the originals it came from.
 Writing the same title again overwrites that file and counts its version up.
 
-Files that are not worth reading - a recording, a huge scan - belong in the
-archive. An archived file is still there and still downloaded, it is only marked
-as not worth the context: list_files and search leave it out, and get_file_text
-refuses it until you pass include_archived=true. Originals larger than
-max_file_mb (see get_settings) arrive archived for that reason, so do not read
-them without a reason. update_file with archived=true marks a file yourself,
-archived=false brings it back into normal use, and set_settings changes the limit
-and the sync interval. A subject that has no Moodle course gets a module with
-create_module.
+Every Moodle file is pulled and nothing is hidden from you, but a file larger
+than max_file_mb (see get_settings) comes with big=true and its size: that text
+is long, so read it only when it is really the file you need. Pictures carry no
+text at all - photographed old exams, scans, diagrams - read those with
+get_file_image and look at them. A subject that has no Moodle course gets a
+module with create_module.
 
 Learning progress is not tracked: keep quizzes and exercise questions as markdown
 files and run the practice in conversation.`

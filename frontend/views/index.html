@@ -1,40 +1,58 @@
 <header class="top">
-    <h1>Modules</h1>
-    <span class="muted"><kbd>/</kbd> search · <kbd>s</kbd> sync · <kbd>,</kbd> settings</span>
+    <h1>Modules <span class="muted">{{len .Modules}}</span></h1>
+    <span class="muted"><kbd>/</kbd> search <kbd>s</kbd> sync <kbd>n</kbd> new <kbd>,</kbd> settings</span>
 </header>
 
-<div class="cards" style="margin-bottom:1rem">
-    <form method="post" action="/modules" class="card">
-        <h3>New module</h3>
-        <div class="row">
-            <input name="name" placeholder="Name" required style="flex:2">
-            <input name="shortname" placeholder="Short" style="width:7rem">
-            <input name="semester" placeholder="Semester" style="width:10rem">
-            <button>Create</button>
-        </div>
+<details class="panel" {{if not .Modules}}open{{end}}>
+    <summary data-key="n">New module</summary>
+    <form method="post" action="/modules" class="card row">
+        <input name="name" placeholder="Name" required style="flex:2;min-width:14rem">
+        <input name="shortname" placeholder="Short" style="width:7rem">
+        <input name="semester" placeholder="Semester" style="width:10rem">
+        <button>Create</button>
     </form>
-</div>
+</details>
 
 {{if .Modules}}
-<table>
-    <thead>
-    <tr><th>Module</th><th>Semester</th><th>Originals</th><th>Prepared</th><th>Updated</th></tr>
-    </thead>
-    <tbody>
+<div class="grid" style="margin-top:1rem">
     {{range .Modules}}
-    <tr>
-        <td><a href="/modules/{{.ID}}">{{.Name}}</a>
+    <a class="tile" href="/modules/{{.ID}}">
+        <span class="title">{{.Name}}</span>
+        <span class="row">
             {{if .Shortname}}<span class="badge">{{.Shortname}}</span>{{end}}
+            {{if .Semester}}<span class="badge">{{.Semester}}</span>{{end}}
             {{if eq .Source "manual"}}<span class="badge">manual</span>{{end}}
-            {{if not .Active}}<span class="badge past">past</span>{{end}}</td>
-        <td>{{.Semester}}</td>
-        <td>{{.FileCount}}</td>
-        <td>{{.PreparedCount}}</td>
-        <td class="muted">{{.UpdatedAt}}</td>
-    </tr>
+        </span>
+        <span class="counts">
+            <span><b>{{.FileCount}}</b> originals</span>
+            <span><b>{{.PreparedCount}}</b> prepared</span>
+            <span>{{when .UpdatedAt}}</span>
+        </span>
+    </a>
     {{end}}
-    </tbody>
-</table>
+</div>
 {{else}}
-<p class="muted">No modules yet. <a href="/settings">Connect Moodle</a> and run a sync, or create one above.</p>
+<p class="empty"><a href="/settings">Connect Moodle</a></p>
+{{end}}
+
+{{if .Past}}
+<details class="fold">
+    <summary>Past <span class="badge">{{len .Past}}</span></summary>
+    <div class="grid">
+        {{range .Past}}
+        <a class="tile" href="/modules/{{.ID}}">
+            <span class="title">{{.Name}}</span>
+            <span class="row">
+                {{if .Shortname}}<span class="badge">{{.Shortname}}</span>{{end}}
+                {{if .Semester}}<span class="badge">{{.Semester}}</span>{{end}}
+                <span class="badge past">past</span>
+            </span>
+            <span class="counts">
+                <span><b>{{.FileCount}}</b> originals</span>
+                <span><b>{{.PreparedCount}}</b> prepared</span>
+            </span>
+        </a>
+        {{end}}
+    </div>
+</details>
 {{end}}

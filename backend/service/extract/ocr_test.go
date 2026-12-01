@@ -1,6 +1,7 @@
 package extract
 
 import (
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
@@ -11,9 +12,19 @@ import (
 	"testing"
 )
 
-// TestOCRRunsForImages covers the path an uploaded old exam photo takes: the
-// recognition itself is tesseract's job, the wiring is ours.
-func TestOCRRunsForImages(t *testing.T) {
+// An image keeps no text by itself; OCR only runs when it is asked for.
+func TestImagesCarryNoTextUntilOCRIsAskedFor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "altklausur.png")
+	writeBlankPNG(t, path)
+
+	if _, err := Text(path, "image/png", "altklausur.png"); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("automatic extraction of an image must be refused, got %v", err)
+	}
+}
+
+// TestOCRRunsOnRequest covers the path an old exam photo takes when the user
+// asks for its text: the recognition itself is tesseract's job, the wiring ours.
+func TestOCRRunsOnRequest(t *testing.T) {
 	if _, err := exec.LookPath("tesseract"); err != nil {
 		t.Skip("tesseract is not installed")
 	}
@@ -21,7 +32,7 @@ func TestOCRRunsForImages(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "altklausur.png")
 	writeBlankPNG(t, path)
 
-	result, err := Text(path, "image/png", "altklausur.png")
+	result, err := OCR(path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,14 @@ import (
 	"github.com/OfflineBot/noodle/backend/store"
 )
 
+// saveOverview stores the markdown that belongs to no single module.
+func (h *Handler) saveOverview(c *fiber.Ctx) error {
+	if err := store.SetOverview(h.DB, c.FormValue("body")); err != nil {
+		return fail(err)
+	}
+	return c.Redirect("/overview", fiber.StatusSeeOther)
+}
+
 func (h *Handler) saveDescription(c *fiber.Ctx) error {
 	moduleID, err := id(c)
 	if err != nil {
@@ -101,6 +109,18 @@ func (h *Handler) upload(c *fiber.Ctx) error {
 	return back(c, fmt.Sprintf("/modules/%d?area=%s", moduleID, area))
 }
 
+// readImage runs OCR on an image when the user asks for it.
+func (h *Handler) readImage(c *fiber.Ctx) error {
+	fileID, err := id(c)
+	if err != nil {
+		return err
+	}
+	if _, err := h.Content.ReadImage(fileID); err != nil {
+		return fail(err)
+	}
+	return back(c, fmt.Sprintf("/files/%d/text", fileID))
+}
+
 func (h *Handler) rawFile(c *fiber.Ctx) error {
 	fileID, err := id(c)
 	if err != nil {
@@ -131,6 +151,15 @@ func (h *Handler) deleteFile(c *fiber.Ctx) error {
 // runSync starts the sync and returns at once; the page polls for its progress.
 func (h *Handler) runSync(c *fiber.Ctx) error {
 	if err := h.Sync.Start("manual"); err != nil {
+		return fail(err)
+	}
+	return back(c, "/")
+}
+
+// dismissSyncError hides the message of the last failed run, which otherwise
+// stays in the sidebar until a run succeeds.
+func (h *Handler) dismissSyncError(c *fiber.Ctx) error {
+	if err := h.Sync.DismissError(); err != nil {
 		return fail(err)
 	}
 	return back(c, "/")
@@ -175,28 +204,13 @@ func (h *Handler) deleteModule(c *fiber.Ctx) error {
 	return c.Redirect("/", fiber.StatusSeeOther)
 }
 
-// archiveFile takes a file out of use, or brings it back.
-func (h *Handler) archiveFile(c *fiber.Ctx) error {
-	fileID, err := id(c)
-	if err != nil {
-		return err
-	}
-	archived := c.FormValue("archived") == "1"
-	if err := h.Content.SetArchived(fileID, archived, c.FormValue("reason")); err != nil {
-		return fail(err)
-	}
-	return back(c, "/")
-}
-
 // saveMoodle takes username and password once and keeps the password
 // unreadable. A first sync starts right away, which is what the user wants
 // after connecting.
 func (h *Handler) saveMoodle(c *fiber.Ctx) error {
-	username := c.FormValue("username")
-	err := h.Account.Save(c.FormValue("base_url"), username, c.FormValue("password"))
+	err := h.Account.Save(c.FormValue("base_url"), c.FormValue("username"), c.FormValue("password"))
 	if err != nil {
-		return c.Redirect("/settings?error="+url.QueryEscape(err.Error())+
-			"&user="+url.QueryEscape(username), fiber.StatusSeeOther)
+		return c.Redirect("/settings?error="+url.QueryEscape(err.Error()), fiber.StatusSeeOther)
 	}
 	if err := h.Sync.Start("manual"); err != nil {
 		slog.Info("first sync not started", "reason", err)

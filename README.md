@@ -10,8 +10,9 @@ Go + Fiber + SQLite. Runs on one port (default `19080`), bound to `127.0.0.1`.
 Working: configuration, SQLite schema with migrations, the `MoodleSource`
 interface and its client, the Moodle connection entered in the frontend with a
 step by step connection check, background and manual sync with hash based
-deduplication, text extraction, the five module areas, full text search, the
-archive, REST API, MCP server, and the frontend with its settings page.
+deduplication, text extraction, images as images, the five module areas, the
+overview across modules, full text search, the stored log, REST API, MCP server,
+and the frontend.
 
 ## Structure
 
@@ -102,6 +103,7 @@ environment variable:
 | `frontend_password` | `DS_FRONTEND_PASSWORD` | – (required) |
 | `sync_interval_minutes` | `DS_SYNC_INTERVAL_MINUTES` | `30` |
 | `log_level` | `DS_LOG_LEVEL` | `info` |
+| – | `TZ` | `Europe/Berlin` (times on the pages) |
 | `moodle.base_url` | `DS_MOODLE_BASE_URL` | – (only prefills the settings form) |
 
 The sync interval can also be changed at runtime on the settings page, via
@@ -140,9 +142,8 @@ the sync failed. The settings page also shows the result of the last sync run.
 ## Text extraction
 
 Part of preparing a file, never a change to it: text, markdown, html, pdf, docx
-and pptx are read directly, photographed or scanned pages (png, jpg, tiff) go
-through tesseract, which the image installs with German and English data. A
-scanned pdf without a text layer is not run through OCR.
+and pptx are read directly. Images are left alone (see below), and a scanned pdf
+without a text layer is not run through OCR either.
 
 ## Modules
 
@@ -159,21 +160,37 @@ a module of a course one is no longer enrolled in gets cleared out. Manual
 modules carry a negative placeholder `course_id`, since Moodle never hands out
 negative ids.
 
-## Archive
+## Big files
 
-A file that is not worth an agent's context is archived: it is still downloaded
-and still readable, it is only marked. Archived files drop out of the file lists
-and out of the ordinary search, `get_file_text` refuses them until an agent
-passes `include_archived`, and `search` only finds them with the same flag. The
-module page lists them under **Archive** with their text, their raw download and
-an `activate` button; the frontend search reaches them with **with archive**
-(<kbd>a</kbd>). Archive and activate by hand on the module page, with
-`PUT /api/files/:id/archived` or with the MCP tool `update_file`.
+Every Moodle file is pulled, nothing is skipped and nothing can be archived. A
+file larger than the limit (settings page: *Big over … MB*, `max_file_mb`, 50 MB
+by default, 0 turns it off) is only **marked**: it gets `big: true` wherever it
+appears, sits in its own *Big files* section on the module page, and the MCP
+instructions tell agents to check the size before reading such a file. It stays
+fully usable - readable, searchable, downloadable. The mark follows the setting,
+so changing the limit re-marks everything at once without a sync.
 
-New originals larger than the size limit (settings page: *Archive over … MB*,
-`max_file_mb`, 50 MB by default, 0 for no limit) arrive archived, so a lecture
-recording never costs an agent its context by accident while it stays one click
-away. A file that was activated by hand stays active, no matter its size.
+## Images
+
+An image is kept as an image. Nothing is extracted from it automatically,
+because a model looking at the picture reads it better than OCR does: the file
+page shows it, and over MCP `get_file_image` hands it over as image content, up
+to 8 MB. **Read text** on the file page (`POST /api/files/:id/ocr`) runs
+tesseract when text is wanted after all, for example to make a photographed old
+exam searchable.
+
+## Overview
+
+One markdown document across all modules - exam phase, priorities, how to work -
+on `/overview` in the frontend, `GET`/`PUT /api/overview`, and `get_overview` /
+`set_overview` over MCP, where the instructions point agents at it first.
+
+## Log
+
+What the application logs is kept in the database as well and shown at the bottom
+of the settings page, newest first, scrollable, so a failed sync can be looked at
+without the container logs. The newest 500 entries are kept;
+`GET /api/logs?limit=` returns them as JSON.
 
 ## Module areas
 
@@ -208,15 +225,18 @@ tools, the write token gets all of them.
 | `get_file` | read | one file's metadata and its source originals |
 | `get_file_text` | read | the text of a file; an archived one needs `include_archived` |
 | `search` | read | full text search, `include_archived` reaches the archive |
-| `get_settings` | read | sync interval and archive size limit |
+| `get_overview` | read | the markdown across all modules |
+| `get_file_image` | read | a picture as image content |
+| `get_settings` | read | sync interval and big file limit |
 | `update_module_description` | write | replace the markdown description |
 | `write_markdown_file` | write | write a summary, flashcard set, exercise, learning path …; same title overwrites |
 | `upload_file` | write | upload any other file, base64, up to 10 MB |
-| `update_file` | write | title, kind, source originals, and archived yes/no |
+| `set_overview` | write | replace the markdown across all modules |
+| `update_file` | write | title, kind and source originals |
 | `delete_file` | write | delete a file of a writable area |
 | `create_module` | write | add a module for a subject without a Moodle course |
 | `delete_module` | write | delete a manual module with its files |
-| `set_settings` | write | sync interval and archive size limit |
+| `set_settings` | write | sync interval and big file limit |
 
 Agents cannot write the original area; that is the sync's alone. Files written
 over MCP are marked as AI generated and keep the agent name, their version and
@@ -250,20 +270,24 @@ All paths are prefixed with `/api`.
 | GET | `/modules/:id` | one module including its markdown description |
 | DELETE | `/modules/:id` | delete a manual module with its files |
 | PUT | `/modules/:id/description` | replace the description (`{"markdown": "…"}`) |
-| GET | `/modules/:id/files?area=&archived=1` | active files of a module, or the archived ones |
+| GET | `/modules/:id/files?area=` | files of a module |
 | POST | `/modules/:id/files` | upload into a writable area (multipart: `file`, `area`, `kind`) |
 | POST | `/modules/:id/markdown` | write a markdown file; same title overwrites |
 | GET | `/files/:id` | file metadata including its source originals |
 | GET | `/files/:id/raw` | the file itself |
 | GET | `/files/:id/text` | its text, extracted or markdown |
 | PUT | `/files/:id` | change title and kind |
-| PUT | `/files/:id/archived` | archive a file or bring it back (`{"archived": true}`) |
+| POST | `/files/:id/ocr` | read the text of an image with tesseract |
 | DELETE | `/files/:id` | delete a file of a writable area |
-| GET | `/search?q=&module=&limit=&archived=1` | full text search; `archived=1` includes the archive |
+| GET | `/search?q=&module=&limit=` | full text search over all file text |
 | GET | `/sync` | running state, current step, last run, interval |
 | POST | `/sync` | start a sync in the background (202, or 409 while one runs) |
-| GET | `/settings` | sync interval and archive size limit |
+| GET | `/settings` | sync interval and big file limit |
 | PUT | `/settings` | change them (`{"sync_interval_minutes": 30, "max_file_mb": 50}`) |
+| GET | `/overview` | the markdown across all modules |
+| PUT | `/overview` | replace it (`{"markdown": "…"}`) |
+| GET | `/logs?limit=` | the stored log, newest first |
+| POST | `/sync/error/dismiss` | hide the message of the last failed run |
 | GET | `/moodle` | connection status: base url, username, connected — never the password |
 | PUT | `/moodle` | store the connection (`{"base_url": "…", "username": "…", "password": "…"}`) |
 | POST | `/moodle/check` | test the connection step by step |
@@ -276,12 +300,13 @@ SQLite, migrations in `backend/store/migrations`, applied at startup.
 | Table | Holds |
 |---|---|
 | `modules` | one row per Moodle course, with the markdown description |
-| `files` | every file of every area: hash, Moodle url, version, provenance, archive flag |
+| `files` | every file of every area: hash, Moodle url, version, provenance |
 | `extractions` | the text of a file |
 | `file_sources` | which originals a prepared file was derived from |
 | `moodle_account` | base url, username, encrypted password, Moodle token |
 | `sync_runs` | history of sync runs with counts and errors |
-| `settings` | runtime settings: sync interval and archive size limit |
+| `settings` | runtime settings: sync interval, big file limit, the overview document |
+| `logs` | the stored application log |
 | `search_index` | FTS5 index, kept by triggers |
 
 Prepared files carry a version counter, who wrote them and the originals they
@@ -300,7 +325,7 @@ as the sync section describes.
 - Own files, manual modules and module descriptions are never touched by the sync.
 - At startup the file directories of modules that no longer exist are removed, so
   a migration that deletes modules leaves nothing behind on disk.
-- A new original larger than the size limit is downloaded but arrives archived.
+- Everything Moodle offers is downloaded; a file above the limit is only marked.
 - A course that disappears from Moodle keeps its module, so the notes and uploads
   that belong to it survive.
 - The scheduler skips its run while no Moodle connection is set up.
