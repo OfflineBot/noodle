@@ -179,8 +179,10 @@ recording stays a recording - and it carries no text. `POST /api/files/:id/extra
 or the MCP tool `extract_text` pulls the text out when it is wanted and keeps it
 as a markdown file in the `ai` area, pointing back at the original: the original
 stays untouched and the text becomes part of the structure instead of a hidden
-row. Pictures go through tesseract there, though an agent is better off looking
-at them with `get_file_image`. Everything an agent writes itself - markdown,
+row. Pdf text comes from `pdftotext -layout` (poppler, in the image), because the Go
+library drops the spaces between words and a text without spaces is not
+searchable; it stays as the fallback. Pictures go through tesseract, though an
+agent is better off looking at them with `get_file_image`. Everything an agent writes itself - markdown,
 uploads - is indexed right away, so search finds prepared content and whatever
 has been extracted so far.
 
