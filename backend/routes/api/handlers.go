@@ -113,6 +113,23 @@ func (h *Handler) putDescription(c *fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
+func (h *Handler) putArchived(c *fiber.Ctx) error {
+	moduleID, err := id(c)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		Archived bool `json:"archived"`
+	}
+	if err := c.BodyParser(&body); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid body")
+	}
+	if err := store.SetModuleArchived(h.DB, moduleID, body.Archived); err != nil {
+		return fail(err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
 func (h *Handler) listFiles(c *fiber.Ctx) error {
 	moduleID, err := id(c)
 	if err != nil {
@@ -443,5 +460,6 @@ func (h *Handler) mcpTokens(c *fiber.Ctx) error {
 	if full, _ := c.Locals(FullAccess).(bool); !full {
 		return fiber.NewError(fiber.StatusForbidden, "needs the token")
 	}
-	return c.JSON(fiber.Map{"token": h.Token, "write_token": h.Token})
+	read, write := h.ToolNames()
+	return c.JSON(fiber.Map{"token": h.Token, "read_tools": read, "write_tools": write})
 }

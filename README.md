@@ -164,9 +164,11 @@ agent can test the connection and read its status, nothing more.
 ## Modules
 
 Moodle says whether a course is still running: a course with no end date or one
-still ahead is marked `active`, a course that has ended keeps all its material
-but shows a `past` badge, moves to the end of the lists and is reported as
-`active: false` to agents. Manual modules are always active.
+still ahead is `active`, and only those are pulled. An ended course gets no
+module and no downloads; one that ended after it was pulled keeps its material,
+is no longer synced and is reported as `active: false` to agents. Manual modules
+are always active. Ended modules and those moved there by hand (`archived`) sit
+in a collapsed archive under the course tiles.
 
 One module per Moodle course, plus modules created by hand on the overview page,
 through `POST /api/modules` or with the MCP tool `create_module`, for a subject
@@ -234,11 +236,12 @@ that registry, so a new area only has to be added there.
 
 ## MCP
 
-One endpoint, `POST /mcp` (streamable HTTP, stateless, JSON responses). The
-bearer token decides which tools a client sees: the read token gets the reading
-tools, the write token gets all of them.
+One endpoint, `POST /mcp` (streamable HTTP, stateless, JSON responses). Without a
+token a client gets the reading tools, with the token all of them. Every tool is
+marked: a read tool carries `readOnlyHint`, a write tool `destructiveHint`, so a
+client can run reads freely and ask before each write.
 
-| Tool | Token | Description |
+| Tool | Kind | Description |
 |---|---|---|
 | `list_areas` | read | the areas with their kinds |
 | `list_modules` | read | all modules with counts |
@@ -275,11 +278,12 @@ the workflow without being told. Claude Code connects with:
 
 ```
 claude mcp add --transport http noodle https://<host>/mcp \
-  --header "Authorization: Bearer <write-token>"
+  --header "Authorization: Bearer <token>"
 ```
 
-Locally that is `http://127.0.0.1:19080/mcp`. Use the read token for a client that
-should only read. If the hostname sits behind Cloudflare Access, exclude `/mcp`
+The settings page shows that command with the token filled in, plus the rules for
+`.claude/settings.json` - `allow` for every reading tool, `ask` for every writing
+one. Locally the endpoint is `http://127.0.0.1:19080/mcp`. If the hostname sits behind Cloudflare Access, exclude `/mcp`
 from it or give the client a service token, otherwise the agent is sent to a
 login page.
 
@@ -311,6 +315,7 @@ All paths are prefixed with `/api`.
 | GET | `/modules/:id` | one module including its markdown description |
 | DELETE | `/modules/:id` | delete a module with its files |
 | PUT | `/modules/:id/description` | replace the description (`{"markdown": "…"}`) |
+| PUT | `/modules/:id/archived` | fold it into the archive or back (`{"archived": true}`) |
 | GET | `/modules/:id/files?area=` | files of a module |
 | POST | `/modules/:id/files` | upload into a writable area (multipart: `file`, `area`, `kind`) |
 | POST | `/modules/:id/markdown` | write a markdown file; same title overwrites |

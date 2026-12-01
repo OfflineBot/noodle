@@ -214,3 +214,20 @@ func TestMoodleStatusNeverCarriesAPassword(t *testing.T) {
 		t.Fatalf("status after failed save: %s", body)
 	}
 }
+
+func TestArchiveMovesAModuleAndBack(t *testing.T) {
+	app := testApp(t)
+	if code, body := call(t, app, http.MethodPut, "/api/modules/1/archived", "write", `{"archived":true}`); code != http.StatusNoContent {
+		t.Fatalf("archive: %d %s", code, body)
+	}
+	if _, body := call(t, app, http.MethodGet, "/api/modules/1", "read", ""); !strings.Contains(string(body), `"archived":true`) {
+		t.Fatalf("module not archived: %s", body)
+	}
+	call(t, app, http.MethodPut, "/api/modules/1/archived", "write", `{"archived":false}`)
+	if _, body := call(t, app, http.MethodGet, "/api/modules/1", "read", ""); !strings.Contains(string(body), `"archived":false`) {
+		t.Fatalf("module still archived: %s", body)
+	}
+	if code, _ := call(t, app, http.MethodPut, "/api/modules/99/archived", "write", `{"archived":true}`); code != http.StatusNotFound {
+		t.Fatalf("unknown module: %d", code)
+	}
+}

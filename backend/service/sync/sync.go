@@ -149,6 +149,14 @@ func (s *Service) sync() (Stats, error) {
 	}
 
 	for i, course := range courses {
+		// Only running courses are pulled. An ended one gets no module and no
+		// downloads; a module it already has keeps its files and is marked past.
+		if !course.Active {
+			if err := store.MarkCourseEnded(s.db, course.ID); err != nil {
+				return stats, err
+			}
+			continue
+		}
 		s.setStep(fmt.Sprintf("course %d/%d: %s", i+1, len(courses), course.Name))
 		moduleID, err := store.UpsertModule(s.db, course.ID, course.Name, course.Shortname,
 			course.Semester, course.Active)

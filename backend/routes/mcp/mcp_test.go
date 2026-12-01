@@ -293,3 +293,39 @@ func TestModuleAndFileWritesThroughMCP(t *testing.T) {
 		t.Fatalf("delete_module failed: %v", response["result"])
 	}
 }
+
+// Every tool says whether it only reads or changes data, so a client can run
+// reads unasked and ask before every write.
+func TestEveryToolIsMarkedReadOrWrite(t *testing.T) {
+	handler := testHandler(t)
+	_, response := post(t, handler, "write", listTools)
+	marks := map[string]string{}
+	for _, tool := range response["result"].(map[string]any)["tools"].([]any) {
+		tool := tool.(map[string]any)
+		hints, _ := tool["annotations"].(map[string]any)
+		switch {
+		case hints["readOnlyHint"] == true:
+			marks[tool["name"].(string)] = "read"
+		case hints["destructiveHint"] == true:
+			marks[tool["name"].(string)] = "write"
+		default:
+			t.Fatalf("tool %v carries no read or write hint", tool["name"])
+		}
+	}
+	for _, name := range []string{"list_modules", "search", "get_file_text", "get_settings"} {
+		if marks[name] != "read" {
+			t.Errorf("%s should be read only, is %q", name, marks[name])
+		}
+	}
+	for _, name := range []string{"write_markdown_file", "upload_file", "delete_file", "delete_module",
+		"set_settings", "start_sync", "extract_text"} {
+		if marks[name] != "write" {
+			t.Errorf("%s should be a write, is %q", name, marks[name])
+		}
+	}
+
+	read, write := ToolNames()
+	if len(read)+len(write) != len(marks) {
+		t.Fatalf("ToolNames knows %d tools, the server lists %d", len(read)+len(write), len(marks))
+	}
+}

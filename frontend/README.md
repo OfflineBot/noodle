@@ -40,9 +40,8 @@ const { token } = await fetch('/api/login', {
 That token goes into every other call as `Authorization: Bearer <token>`. It may
 read and write. `GET /api/session` answers 200 while it is valid and 401 once it
 is not, which is the signal to show the login form again. `POST /api/logout`
-clears the cookie. The read and write tokens from the configuration belong to
-agents over MCP; `GET /api/mcp` hands them to a session (or the write token) so a
-settings page can show a ready setup, never to the read token.
+clears the cookie. `GET /api/mcp` hands the token and the tool names to a caller
+that may write, so a settings page can show a ready MCP setup.
 
 Served from the same origin, the session cookie is set as well, so `<img
 src="/api/files/7/raw">` and download links work without JavaScript. From
@@ -67,6 +66,7 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | `GET` | `/api/modules/:id/areas` | the areas with the file count per area |
 | `DELETE` | `/api/modules/:id` | with all its files |
 | `PUT` | `/api/modules/:id/description` | `{markdown}` |
+| `PUT` | `/api/modules/:id/archived` | `{archived}`, folds it into the archive |
 | `GET` | `/api/modules/:id/files?area=` | the files, `area` optional |
 | `GET` | `/api/modules/:id/zip` | every file of the module as one zip, a folder per area |
 | `POST` | `/api/modules/:id/files` | multipart `file`, `area`, `kind` → `{id}` |
@@ -83,7 +83,7 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | `GET` | `/api/sync` | `{running, step, interval_minutes, next_run, last_run, error}` |
 | `POST` | `/api/sync` | starts one, answers 202 at once |
 | `POST` | `/api/sync/error/dismiss` | drops the message of the last failed run |
-| `GET` | `/api/mcp` | `{read_token, write_token}`, session or write token only |
+| `GET` | `/api/mcp` | `{token, read_tools, write_tools}`, session or token only |
 | `GET` | `/api/settings` | `{sync_interval_minutes, max_file_mb}` |
 | `PUT` | `/api/settings` | either field |
 | `GET` | `/api/moodle` | `{configured, base_url, connected, last_error, updated_at}` |
@@ -102,8 +102,9 @@ Moodle connection stays a job for the frontend.
 ## What the data looks like
 
 A module: `id, course_id, source (moodle|manual), name, shortname, semester,
-active, description_md, updated_at, file_count, prepared_count`. `active` is
-Moodle's own answer - a course that has ended is `false`.
+active, archived, description_md, updated_at, file_count, prepared_count`.
+`active` is Moodle's own answer - a course that has ended is `false` and no longer
+synced; `archived` is the user's choice to fold it away.
 
 A file: `id, module_id, source (moodle|own), area, kind, filename, mime,
 doc_type (pdf|image|markdown|text|other), size, sha256, moodle_url, title,
