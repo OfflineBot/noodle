@@ -68,11 +68,11 @@ async function home() {
     app.innerHTML = `<p class="empty">Noch keine Kurse. <a href="#/settings" style="color:var(--accent)">Moodle verbinden →</a></p>`
     return
   }
-  // Archived by hand or ended in Moodle: out of the way, folded under the tiles.
-  const away = (m) => m.archived || !m.active
-  const shelf = modules.filter(away)
+  // Courses Moodle has ended are not shown at all; archived ones fold under the tiles.
+  const current = modules.filter((m) => m.active)
+  const shelf = current.filter((m) => m.archived)
   app.innerHTML = `
-    <div class="tiles">${modules.filter((m) => !away(m)).map(tile).join('')}</div>
+    <div class="tiles">${current.filter((m) => !m.archived).map(tile).join('')}</div>
     ${shelf.length ? `
       <details class="shelf">
         <summary>Archiv (${shelf.length})</summary>
@@ -103,13 +103,10 @@ const closeMenus = () => document.querySelectorAll('.tile .menu').forEach((m) =>
 document.addEventListener('click', (e) => e.target.closest('.tile .more, .tile .menu') || closeMenus())
 
 function tile(m) {
-  // An ended course stays in the archive, so it gets no menu to leave it.
   const item = m.archived
     ? `<button data-id="${m.id}" data-archive="0">Zurückholen</button>`
-    : m.active ? `<button data-id="${m.id}" data-archive="1">Archivieren</button>` : ''
-  const move = item
-    ? `<button class="more" title="Mehr">⋯</button><div class="menu" hidden>${item}</div>`
-    : ''
+    : `<button data-id="${m.id}" data-archive="1">Archivieren</button>`
+  const move = `<button class="more" title="Mehr">⋯</button><div class="menu" hidden>${item}</div>`
   return `
     <a class="tile" href="#/k/${m.id}">
       ${move}
@@ -329,7 +326,7 @@ async function settings() {
       <h2><span class="dot ${moodle.connected ? 'ok' : moodle.configured ? 'bad' : ''}"></span>Moodle</h2>
       <form class="grid" id="moodle">
         <input name="base_url" placeholder="Moodle URL" value="${esc(moodle.base_url || 'https://elearning.dhbw-ravensburg.de/')}" required>
-        <input name="username" placeholder="Benutzername" autocomplete="username" required>
+        <input name="username" type="password" placeholder="Benutzername" autocomplete="off" required>
         <input name="password" type="password" placeholder="Passwort" autocomplete="current-password" required>
         <button class="btn">Speichern</button>
         <p class="err">${esc(moodle.last_error)}</p>
