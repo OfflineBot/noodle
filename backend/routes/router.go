@@ -106,6 +106,13 @@ func serveFrontend(app *fiber.App, dir string) {
 		return
 	}
 
+	// The pages are a few kilobytes and change with every deploy, while a CDN
+	// in front of this would hand out the old ones for hours. Revalidating on
+	// every load costs nothing here and keeps a deploy visible.
+	app.Use("/", func(c *fiber.Ctx) error {
+		c.Set(fiber.HeaderCacheControl, "no-cache")
+		return c.Next()
+	})
 	app.Static("/", dir)
 	// Anything the frontend routes on its own still has to arrive there.
 	app.Get("/*", func(c *fiber.Ctx) error { return c.SendFile(index) })
