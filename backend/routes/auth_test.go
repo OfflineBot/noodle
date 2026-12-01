@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -327,23 +328,50 @@ func TestVisitsAndStats(t *testing.T) {
 	}
 }
 
-// A deploy has to be visible: the pages revalidate instead of sitting in a CDN
-// for hours.
-func TestFrontendIsNotCachedForLong(t *testing.T) {
+// A deploy has to arrive: the page revalidates, and what it asks for carries
+// the build, so a cached script can never pair with a new page.
+func TestFrontendAssetsCarryTheBuild(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<title>noodle</title>"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	app := testAppWithFrontend(t, dir)
-
-	for _, path := range []string{"/", "/index.html"} {
-		request := httptest.NewRequest(http.MethodGet, path, nil)
-		response, err := app.Test(request, -1)
-		if err != nil {
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := response.Header.Get("Cache-Control"); got != "no-cache" {
-			t.Errorf("%s: Cache-Control = %q", path, got)
-		}
+	}
+	write("index.html", `<link rel="stylesheet" href="style.css"><script src="app.js"></script>`)
+	write("style.css", "body{}")
+	write("app.js", "// hi")
+	app := testAppWithFrontend(t, dir)
+
+	status, raw := call(t, app, http.MethodGet, "/", nil, "")
+	if status != http.StatusOK {
+		t.Fatalf("page = %d %s", status, raw)
+	}
+	version := regexp.MustCompile(`app\.js\?v=([0-9a-f]{8})`).FindStringSubmatch(string(raw))
+	if version == nil {
+		t.Fatalf("no build on the assets: %s", raw)
+	}
+	if !strings.Contains(string(raw), "style.css?v="+version[1]) {
+		t.Fatalf("stylesheet without the build: %s", raw)
+	}
+
+	// The asset itself is served under that url, query and all.
+	if status, _ = call(t, app, http.MethodGet, "/app.js?v="+version[1], nil, ""); status != http.StatusOK {
+		t.Fatalf("asset = %d", status)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	response, err := app.Test(request, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := response.Header.Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("Cache-Control = %q", got)
+	}
+
+	// A changed file means a new build, so the urls change with it.
+	before := version[1]
+	write("app.js", "// changed")
+	if after := build(dir); after == before {
+		t.Fatalf("build did not change: %s", after)
 	}
 }

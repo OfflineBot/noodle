@@ -3,9 +3,14 @@
 package routes
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -98,22 +103,52 @@ func Register(app *fiber.App, d Deps) {
 // directory, index.html included for the routes it handles itself. Without it
 // the server is the API alone, which is what a frontend running elsewhere needs.
 func serveFrontend(app *fiber.App, dir string) {
-	index := filepath.Join(dir, "index.html")
-	if _, err := os.Stat(index); err != nil {
+	raw, err := os.ReadFile(filepath.Join(dir, "index.html"))
+	if err != nil {
 		app.Get("/", func(c *fiber.Ctx) error {
 			return c.JSON(fiber.Map{"service": "noodle", "api": "/api", "mcp": "/mcp"})
 		})
 		return
 	}
 
-	// The pages are a few kilobytes and change with every deploy, while a CDN
-	// in front of this would hand out the old ones for hours. Revalidating on
-	// every load costs nothing here and keeps a deploy visible.
-	app.Use("/", func(c *fiber.Ctx) error {
+	// Every stylesheet and script the page asks for carries the build it
+	// belongs to. Whatever a browser or a CDN in front of this keeps, a new
+	// deploy asks for new urls, so a fresh page can never end up with the
+	// script of the one before it.
+	page := versioned(string(raw), build(dir))
+	send := func(c *fiber.Ctx) error {
 		c.Set(fiber.HeaderCacheControl, "no-cache")
-		return c.Next()
-	})
+		c.Type("html", "utf-8")
+		return c.SendString(page)
+	}
+
+	app.Get("/", send)
+	app.Get("/index.html", send)
 	app.Static("/", dir)
 	// Anything the frontend routes on its own still has to arrive there.
-	app.Get("/*", func(c *fiber.Ctx) error { return c.SendFile(index) })
+	app.Get("/*", send)
+}
+
+// build identifies what lies in the directory: the names, sizes and times of
+// its files. It changes when a deploy brings new ones and not otherwise.
+func build(dir string) string {
+	sum := sha256.New()
+	filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return nil
+		}
+		fmt.Fprintf(sum, "%s|%d|%d\n", path, info.Size(), info.ModTime().UnixNano())
+		return nil
+	})
+	return hex.EncodeToString(sum.Sum(nil))[:8]
+}
+
+var asset = regexp.MustCompile(`(href|src)="([^":?]+\.(?:css|js|svg))"`)
+
+func versioned(page, build string) string {
+	return asset.ReplaceAllString(page, `$1="$2?v=`+build+`"`)
 }
