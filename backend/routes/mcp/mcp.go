@@ -104,12 +104,16 @@ Every area of a module holds files:
 - original: the untouched Moodle files, written by the sync only, never writable
 - exercises, exams: exercises and practice exams taken from the originals
 - ai: topic overview and summaries, the entry point for agents
-- own: the user's own notes, kinds prof_hints, old_exam, note and email.
-  list_files without a module lists the same file of every course at once -
-  area=own with kind=prof_hints gives every exam_information.md.
-  Every module has exam_information.md in there: format, date, allowed material,
-  what the professor stressed. Read it before you plan anything and keep it
-  current - it is the one file that is always present.
+- own: what the user keeps themselves, in four kinds:
+  - prof_hints: exam_information.md, which every module has - format, date,
+    allowed material, what the professor stressed. Read it before you plan
+    anything and keep it current; it is the one file that is always present.
+  - note: anything written down about the course.
+  - email: a mail from the course or the professor.
+  - old_exam: an exam of an earlier year, uploaded by the user.
+  list_files without a module lists the same kind for every course at once -
+  area=own with kind=prof_hints gives every exam_information.md, kind=old_exam
+  every old exam.
 
 A module carries active=true while Moodle still runs the course; a course that
 has ended keeps all its material but is marked active=false, so prefer the active
@@ -131,7 +135,9 @@ exam will cover. Use search or list_files plus get_file_text to read the
 material, and
 write results back with write_markdown_file or upload_file, passing
 source_file_ids so every prepared file points at the originals it came from.
-Writing the same title again overwrites that file and counts its version up.
+Writing the same title again overwrites that file and counts its version up, and
+delete_file removes one of a writable area - an original cannot be deleted, the
+next sync would bring it back.
 
 Originals are kept exactly as Moodle handed them over - a pdf stays a pdf, a
 recording stays a recording - and they carry no text. To read one, call

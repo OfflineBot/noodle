@@ -76,7 +76,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		Area          string `json:"area" jsonschema:"area key from list_areas, for example exercises, exams or ai"`
 		Title         string `json:"title" jsonschema:"also becomes the file name"`
 		BodyMD        string `json:"body_md" jsonschema:"the file content, as markdown"`
-		Kind          string `json:"kind,omitempty" jsonschema:"free text for most areas; the own area takes prof_hints, old_exam, note or email"`
+		Kind          string `json:"kind,omitempty" jsonschema:"free text for most areas. The own area takes four: note for what the user wrote down themselves, email for a mail from the course, prof_hints for the exam_information.md every module has, old_exam for an exam of an earlier year. Writing note or email is what an agent does here; the exam information is updated by writing prof_hints over exam_information.md"`
 		SourceFileIDs []int  `json:"source_file_ids,omitempty" jsonschema:"ids of the originals this was derived from"`
 		GeneratedBy   string `json:"generated_by,omitempty" jsonschema:"name of the agent, stored as provenance"`
 		IsAI          *bool  `json:"is_ai,omitempty" jsonschema:"marks the file as AI generated; defaults to true"`
