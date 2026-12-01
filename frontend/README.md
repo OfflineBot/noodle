@@ -1,8 +1,9 @@
 # frontend
 
-Empty on purpose: this is the only folder a frontend touches. The backend is an
-API and nothing else, so put whatever you like in here - React, Svelte, plain
-HTML - and talk to `/api`.
+The only folder a frontend touches; the backend is an API and nothing else. The
+current interface is plain HTML, CSS and JavaScript in `dist/` - no build step,
+the backend serves the folder as is. `dist/vendor/` holds marked and DOMPurify
+for the markdown.
 
 Two ways to run it:
 
@@ -40,7 +41,8 @@ That token goes into every other call as `Authorization: Bearer <token>`. It may
 read and write. `GET /api/session` answers 200 while it is valid and 401 once it
 is not, which is the signal to show the login form again. `POST /api/logout`
 clears the cookie. The read and write tokens from the configuration belong to
-agents over MCP - never put them in a browser.
+agents over MCP; `GET /api/mcp` hands them to a session (or the write token) so a
+settings page can show a ready setup, never to the read token.
 
 Served from the same origin, the session cookie is set as well, so `<img
 src="/api/files/7/raw">` and download links work without JavaScript. From
@@ -66,6 +68,7 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | `DELETE` | `/api/modules/:id` | with all its files |
 | `PUT` | `/api/modules/:id/description` | `{markdown}` |
 | `GET` | `/api/modules/:id/files?area=` | the files, `area` optional |
+| `GET` | `/api/modules/:id/zip` | every file of the module as one zip, a folder per area |
 | `POST` | `/api/modules/:id/files` | multipart `file`, `area`, `kind` → `{id}` |
 | `POST` | `/api/modules/:id/markdown` | `{area, kind, title, body_md, source_files, is_ai, generated_by}` → `{id}` |
 | `GET` | `/api/files/:id` | one file with its metadata |
@@ -80,6 +83,7 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | `GET` | `/api/sync` | `{running, step, interval_minutes, next_run, last_run, error}` |
 | `POST` | `/api/sync` | starts one, answers 202 at once |
 | `POST` | `/api/sync/error/dismiss` | drops the message of the last failed run |
+| `GET` | `/api/mcp` | `{read_token, write_token}`, session or write token only |
 | `GET` | `/api/settings` | `{sync_interval_minutes, max_file_mb}` |
 | `PUT` | `/api/settings` | either field |
 | `GET` | `/api/moodle` | `{configured, base_url, connected, last_error, updated_at}` |

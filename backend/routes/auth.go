@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"github.com/OfflineBot/noodle/backend/config"
+	"github.com/OfflineBot/noodle/backend/routes/api"
 	"github.com/OfflineBot/noodle/backend/routes/mcp"
 )
 
@@ -51,12 +52,17 @@ func tokenAuth(cfg config.Config) fiber.Handler {
 			return fiber.NewError(fiber.StatusUnauthorized, "bearer token or session required")
 		}
 		if sameSecret(token, cfg.WriteToken) || sameSecret(token, session) {
+			c.Locals(api.FullAccess, true)
 			return c.Next()
 		}
-		readOnlyMethod := c.Method() == fiber.MethodGet || c.Method() == fiber.MethodHead
-		if readOnlyMethod && sameSecret(token, cfg.ReadToken) {
-			return c.Next()
+		if sameSecret(token, cfg.ReadToken) {
+			if c.Method() == fiber.MethodGet || c.Method() == fiber.MethodHead {
+				return c.Next()
+			}
+			return fiber.NewError(fiber.StatusForbidden, "token not allowed for this request")
 		}
-		return fiber.NewError(fiber.StatusForbidden, "token not allowed for this request")
+		// An unknown token, e.g. a session from before a password change, is
+		// a 401 so a frontend knows to show its login again.
+		return fiber.NewError(fiber.StatusUnauthorized, "invalid token or session")
 	}
 }
