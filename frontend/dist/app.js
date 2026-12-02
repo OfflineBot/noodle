@@ -636,7 +636,7 @@ async function settings() {
       <p class="muted small">Desktop app – <code>claude_desktop_config.json</code>:</p>
       <div class="copy"><pre>${esc(desktop)}</pre><button class="ghost" data-copy="desktop">Copy</button></div>`)}
 
-    ${foldable('usage', `Usage <span class="muted small">since ${when(stats.since)}</span>`, undefined, `
+    ${foldable('usage', 'Usage', undefined, `
       <p class="muted small">
         ${stats.mcp_calls} MCP calls · ${stats.visitors} visitors · ${stats.hits} requests
         <span class="muted">(today ${stats.visitors_today} / ${stats.hits_today})</span>
