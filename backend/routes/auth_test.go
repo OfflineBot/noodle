@@ -309,11 +309,8 @@ func TestVisitsAndStats(t *testing.T) {
 		t.Fatalf("stats = %d %s", status, raw)
 	}
 	var out struct {
-		Visitors int `json:"visitors_today"`
-		Hits     int `json:"hits_today"`
-		Days     []struct {
-			Visitors int `json:"visitors"`
-		} `json:"days"`
+		Visitors int `json:"visitors"`
+		Hits     int `json:"hits"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		t.Fatal(err)

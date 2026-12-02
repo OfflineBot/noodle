@@ -11,12 +11,6 @@ type ToolCall struct {
 	LastAt string `json:"last_at"`
 }
 
-type VisitDay struct {
-	Day      string `json:"day"`
-	Visitors int    `json:"visitors"`
-	Hits     int    `json:"hits"`
-}
-
 // CountToolCall notes that an MCP tool was called. A failed write must stay
 // silent: this is bookkeeping, not the request.
 func CountToolCall(db *sql.DB, tool string) {
@@ -50,29 +44,6 @@ func CountVisit(db *sql.DB, visitor string) {
 		ON CONFLICT (day, visitor) DO UPDATE SET
 			hits = hits + 1,
 			last_at = datetime('now')`, visitor)
-}
-
-// VisitDays reports the last days, newest first.
-func VisitDays(db *sql.DB, days int) ([]VisitDay, error) {
-	if days <= 0 || days > 90 {
-		days = 14
-	}
-	rows, err := db.Query(`SELECT day, count(*), sum(hits) FROM visits
-		GROUP BY day ORDER BY day DESC LIMIT ?`, days)
-	if err != nil {
-		return nil, fmt.Errorf("visits: %w", err)
-	}
-	defer rows.Close()
-
-	var out []VisitDay
-	for rows.Next() {
-		var d VisitDay
-		if err := rows.Scan(&d.Day, &d.Visitors, &d.Hits); err != nil {
-			return nil, fmt.Errorf("scan visit day: %w", err)
-		}
-		out = append(out, d)
-	}
-	return out, rows.Err()
 }
 
 // Visitors counts everyone who ever came and every request they made. The
