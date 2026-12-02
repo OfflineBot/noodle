@@ -639,15 +639,12 @@ async function settings() {
     ${foldable('usage', 'Usage', undefined, `
       <p class="muted small">
         ${stats.mcp_calls} MCP calls · ${stats.visitors} visitors · ${stats.hits} requests
-        <span class="muted">(today ${stats.visitors_today} / ${stats.hits_today})</span>
       </p>
       <table class="stats">${(stats.tools || []).map((t) => `
         <tr><td class="small">${esc(t.tool)}</td>
             <td class="small" style="text-align:right">${t.calls}</td>
             <td class="muted small">${when(t.last_at)}</td></tr>`).join('')}
-      </table>
-      ${(stats.days || []).length ? `<p class="muted small">${stats.days.map((d) =>
-        `${d.day.slice(5)}: ${d.visitors}/${d.hits}`).join(' · ')}</p>` : ''}`)}
+      </table>`)}
 
     ${foldable('log', 'Log', logs.length, `
       <table class="log">${logs.map((l) => `
