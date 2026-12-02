@@ -540,7 +540,6 @@ func (h *Handler) stats(c *fiber.Ctx) error {
 		today = days[0]
 	}
 	return c.JSON(fiber.Map{
-		"since":          store.StatsSince(h.DB),
 		"mcp_calls":      calls,
 		"tools":          tools,
 		"visitors":       visitors,

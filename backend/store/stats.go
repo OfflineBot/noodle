@@ -3,7 +3,6 @@ package store
 import (
 	"database/sql"
 	"fmt"
-	"time"
 )
 
 type ToolCall struct {
@@ -86,14 +85,4 @@ func Visitors(db *sql.DB) (visitors, hits int, err error) {
 		return 0, 0, fmt.Errorf("visitors: %w", err)
 	}
 	return visitors, hits, nil
-}
-
-// StatsSince is the first day anything was counted, so a number has a period.
-func StatsSince(db *sql.DB) string {
-	var day sql.NullString
-	db.QueryRow(`SELECT min(day) FROM visits`).Scan(&day)
-	if day.Valid && day.String != "" {
-		return day.String + " 00:00:00"
-	}
-	return time.Now().UTC().Format(time.DateTime)
 }
