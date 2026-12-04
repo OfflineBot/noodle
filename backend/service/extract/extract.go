@@ -24,7 +24,8 @@ func OCR(path string) (Result, error) { return ocrText(path) }
 func IsImage(mime, filename string) bool { return docType(mime, filename) == "image" }
 
 // Text extracts the text of the file at path, choosing the extractor by file type.
-func Text(path, mime, filename string) (Result, error) {
+// The password is only used by an encrypted pdf and is empty for everything else.
+func Text(path, mime, filename, password string) (Result, error) {
 	switch docType(mime, filename) {
 	case "text":
 		raw, err := os.ReadFile(path)
@@ -39,7 +40,7 @@ func Text(path, mime, filename string) (Result, error) {
 		}
 		return Result{Text: stripXML(string(raw)), Extractor: "html"}, nil
 	case "pdf":
-		return pdfText(path)
+		return pdfText(path, password)
 	case "docx":
 		return officeText(path, []string{"word/document.xml"}, "docx")
 	case "pptx":

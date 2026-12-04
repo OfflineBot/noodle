@@ -227,7 +227,7 @@ func TestExtractTextKeepsTheTextInTheAIArea(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	newID, text, err := service.ExtractText(originalID, "agent")
+	newID, text, err := service.ExtractText(originalID, "agent", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestExtractTextKeepsTheTextInTheAIArea(t *testing.T) {
 	}
 
 	// A second run refreshes the same file instead of adding another one.
-	againID, _, err := service.ExtractText(originalID, "agent")
+	againID, _, err := service.ExtractText(originalID, "agent", "")
 	if err != nil || againID != newID {
 		t.Fatalf("second extraction = %d %v, want %d", againID, err, newID)
 	}

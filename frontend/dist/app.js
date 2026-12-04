@@ -433,14 +433,34 @@ function noPreview(f, url) {
     </p>`
   const button = document.getElementById('extract')
   if (!button) return
-  button.onclick = async () => {
-    button.disabled = true
-    button.textContent = 'Working…'
-    try {
-      vbody.innerHTML = `<pre>${esc((await api(`/files/${f.id}/extract`, { method: 'POST' })).text)}</pre>`
-    } catch (err) {
-      vbody.innerHTML = `<p class="err">${esc(err.message)}</p>`
-    }
+  button.onclick = () => pullText(f, '')
+}
+
+async function pullText(f, password) {
+  vbody.innerHTML = '<p class="empty">Working…</p>'
+  try {
+    const body = password ? { password } : undefined
+    vbody.innerHTML = `<pre>${esc((await api(`/files/${f.id}/extract`, { method: 'POST', body })).text)}</pre>`
+  } catch (err) {
+    if (/password protected/i.test(err.message)) return askPDFPassword(f, password !== '')
+    vbody.innerHTML = `<p class="err">${esc(err.message)}</p>`
+  }
+}
+
+// A locked pdf is the one file that needs a word from the reader. It is asked
+// for when the extractor says so, used for that one call and kept nowhere.
+function askPDFPassword(f, again) {
+  vbody.innerHTML = `
+    <form class="pdf-pw">
+      <p class="muted small">${again ? 'That was not it.' : 'This pdf is locked.'}
+        The password is often written on the course page in Moodle.</p>
+      <input type="password" name="password" placeholder="PDF password" autofocus required>
+      <button>Read it</button>
+    </form>`
+  const form = vbody.querySelector('form')
+  form.onsubmit = (e) => {
+    e.preventDefault()
+    pullText(f, form.password.value)
   }
 }
 

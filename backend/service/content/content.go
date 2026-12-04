@@ -233,8 +233,10 @@ func (s *Service) Delete(fileID int) error {
 // ExtractText pulls the text out of a file on request and keeps it as a
 // markdown file in the ai area, derived from that file: originals stay
 // untouched, and the text becomes part of the structure instead of a hidden
-// row. Pictures go through OCR, everything else through its extractor.
-func (s *Service) ExtractText(fileID int, generatedBy string) (int, string, error) {
+// row. Pictures go through OCR, everything else through its extractor. The
+// password opens an encrypted pdf and is empty for every other file; it is
+// never stored, only handed to the extractor.
+func (s *Service) ExtractText(fileID int, generatedBy, password string) (int, string, error) {
 	file, err := store.GetFile(s.db, fileID)
 	if err != nil {
 		return 0, "", err
@@ -248,7 +250,7 @@ func (s *Service) ExtractText(fileID int, generatedBy string) (int, string, erro
 	if extract.IsImage(file.Mime, file.Filename) {
 		result, err = extract.OCR(path)
 	} else {
-		result, err = extract.Text(path, file.Mime, file.Filename)
+		result, err = extract.Text(path, file.Mime, file.Filename, password)
 	}
 	if err != nil {
 		return 0, "", fmt.Errorf("extract %s: %w", file.Filename, err)

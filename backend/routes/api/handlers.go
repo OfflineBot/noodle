@@ -283,7 +283,12 @@ func (h *Handler) extractText(c *fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	newID, text, err := h.Content.ExtractText(fileID, "user")
+	var body struct {
+		Password string `json:"password"`
+	}
+	// The body is optional: only an encrypted pdf needs one.
+	_ = c.BodyParser(&body)
+	newID, text, err := h.Content.ExtractText(fileID, "user", body.Password)
 	if err != nil {
 		return fail(err)
 	}

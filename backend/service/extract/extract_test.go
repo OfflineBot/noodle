@@ -2,6 +2,7 @@ package extract
 
 import (
 	"archive/zip"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -15,7 +16,7 @@ func TestTextFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("Automaten und Sprachen"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result, err := Text(path, "text/plain", "notes.txt")
+	result, err := Text(path, "text/plain", "notes.txt", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +30,7 @@ func TestUnsupportedType(t *testing.T) {
 	if err := os.WriteFile(path, []byte{0, 1, 2}, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Text(path, "video/mp4", "clip.mp4"); err != ErrUnsupported {
+	if _, err := Text(path, "video/mp4", "clip.mp4", ""); err != ErrUnsupported {
 		t.Fatalf("want ErrUnsupported, got %v", err)
 	}
 }
@@ -63,7 +64,7 @@ func TestDocxExtraction(t *testing.T) {
 	}
 	file.Close()
 
-	result, err := Text(path, "", "doc.docx")
+	result, err := Text(path, "", "doc.docx", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestPDFKeepsWordsApart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "folien.pdf")
 	writeTextPDF(t, path, "Theoretische Informatik und Automaten")
 
-	result, err := Text(path, "application/pdf", "folien.pdf")
+	result, err := Text(path, "application/pdf", "folien.pdf", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +90,35 @@ func TestPDFKeepsWordsApart(t *testing.T) {
 	}
 	if !strings.Contains(result.Text, "Theoretische Informatik") {
 		t.Fatalf("words ran together: %q", result.Text)
+	}
+}
+
+// A locked pdf is the course skript behind the password the professor puts on
+// the Moodle page: without it the error has to say so, with it the text comes
+// out like any other.
+func TestLockedPDFNeedsItsPassword(t *testing.T) {
+	for _, binary := range []string{"pdftotext", "qpdf"} {
+		if _, err := exec.LookPath(binary); err != nil {
+			t.Skipf("%s is not installed", binary)
+		}
+	}
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "plain.pdf")
+	writeTextPDF(t, plain, "Normalisierung und Schluesselkandidaten")
+	locked := filepath.Join(dir, "skript.pdf")
+	if out, err := exec.Command("qpdf", "--encrypt", "chen", "chen", "256", "--", plain, locked).CombinedOutput(); err != nil {
+		t.Fatalf("qpdf: %v: %s", err, out)
+	}
+
+	if _, err := Text(locked, "application/pdf", "skript.pdf", ""); !errors.Is(err, ErrPDFPassword) {
+		t.Fatalf("a locked pdf must ask for its password, got %v", err)
+	}
+	result, err := Text(locked, "application/pdf", "skript.pdf", "chen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(result.Text, "Normalisierung") {
+		t.Fatalf("the password did not open it: %q", result.Text)
 	}
 }
 

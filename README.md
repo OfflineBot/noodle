@@ -70,7 +70,7 @@ areas and the files are meant to be used.
 | `write_markdown_file` | write | a summary, exercise or practice exam; same title overwrites |
 | `upload_file` | write | a file into an area, base64, up to 10 MB |
 | `update_file` | write | title, kind, and the originals a file came from |
-| `extract_text` | write | pull the text out of an original into the ai area |
+| `extract_text` | write | pull the text out of an original into the ai area; `password` opens a locked pdf |
 | `delete_file` | write | a file of a writable area |
 | `create_module` | write | a module by hand, for a subject without a Moodle course |
 | `delete_module` | write | a module with its files |
