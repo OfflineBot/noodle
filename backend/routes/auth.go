@@ -21,8 +21,9 @@ func sameSecret(a, b string) bool {
 	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
 }
 
-// tokenRole tells the MCP server which role a request acts in: reading is open
-// to anyone, writing needs the token.
+// tokenRole tells the MCP server which role a request acts in: without a token
+// the reading tools, with it the writing ones as well. Either way nothing
+// answers until a session unlocks the instance with the website password.
 func tokenRole(cfg config.Config) func(string) mcp.Role {
 	return func(token string) mcp.Role {
 		switch {
@@ -36,8 +37,10 @@ func tokenRole(cfg config.Config) func(string) mcp.Role {
 	}
 }
 
-// tokenAuth guards the API: reading is open, changing anything needs either the
-// token, which is what agents use, or the session the website password opens.
+// tokenAuth guards the API: nothing is readable without a credential either,
+// so the material is only out in the open once the website password was typed.
+// What gets in is the token, which is what agents use, or the session that
+// password opens.
 func tokenAuth(cfg config.Config) fiber.Handler {
 	session := sessionToken(hash(cfg.FrontendPassword))
 	return func(c *fiber.Ctx) error {
@@ -45,19 +48,16 @@ func tokenAuth(cfg config.Config) fiber.Handler {
 		if token == "" {
 			token = c.Cookies(sessionCookie)
 		}
-		if token != "" {
-			if sameSecret(token, cfg.Token) || sameSecret(token, session) {
-				c.Locals(api.FullAccess, true)
-				return c.Next()
-			}
-			// A credential that is present but wrong - a session from before
-			// the password changed, say - is reported even on a read, so a
-			// frontend asks again instead of carrying it around.
-			return fiber.NewError(fiber.StatusUnauthorized, "invalid token or session")
+		if token == "" {
+			return fiber.NewError(fiber.StatusUnauthorized, "password or token required")
 		}
-		if c.Method() == fiber.MethodGet || c.Method() == fiber.MethodHead {
+		if sameSecret(token, cfg.Token) || sameSecret(token, session) {
+			c.Locals(api.FullAccess, true)
 			return c.Next()
 		}
-		return fiber.NewError(fiber.StatusUnauthorized, "password or token required")
+		// A credential that is present but wrong - a session from before the
+		// password changed, say - is reported as well, so a frontend asks again
+		// instead of carrying it around.
+		return fiber.NewError(fiber.StatusUnauthorized, "invalid token or session")
 	}
 }

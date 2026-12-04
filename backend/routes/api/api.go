@@ -83,6 +83,7 @@ func Register(r fiber.Router, h *Handler) {
 	r.Post("/sync/error/dismiss", h.dismissSyncError)
 
 	r.Get("/mcp", h.mcpTokens)
+	r.Post("/mcp/lock", h.lockMCP)
 	r.Get("/stats", h.stats)
 	r.Get("/settings", h.getSettings)
 	r.Put("/settings", h.putSettings)

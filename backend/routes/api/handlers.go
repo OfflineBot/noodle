@@ -1,6 +1,8 @@
 package api
 
 import (
+	"time"
+
 	"github.com/gofiber/fiber/v2"
 
 	"github.com/OfflineBot/noodle/backend/service/areas"
@@ -544,5 +546,23 @@ func (h *Handler) mcpTokens(c *fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusForbidden, "needs the token")
 	}
 	read, write := h.ToolNames()
-	return c.JSON(fiber.Map{"token": h.Token, "read_tools": read, "write_tools": write})
+	until, err := store.MCPOpenUntil(h.DB)
+	if err != nil {
+		return fail(err)
+	}
+	open := time.Now().Before(until)
+	body := fiber.Map{"token": h.Token, "read_tools": read, "write_tools": write, "open": open}
+	if open {
+		body["open_until"] = until.UTC().Format(time.DateTime)
+	}
+	return c.JSON(body)
+}
+
+// lockMCP shuts the agents out again at once, without waiting for the unlock to
+// run out: the one button for "that was not me".
+func (h *Handler) lockMCP(c *fiber.Ctx) error {
+	if err := store.SetMCPOpenUntil(h.DB, time.Time{}); err != nil {
+		return fail(err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
 }

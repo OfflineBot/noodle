@@ -3,8 +3,9 @@ const app = document.getElementById('app')
 const side = document.getElementById('side')
 let timer = null
 
-// Reading is open; writing needs the login. Knowing which decides whether the
-// controls that change something are there at all.
+// The password is the whole door now: without it nothing is readable either.
+// What the session reports is still asked rather than assumed, so the controls
+// that change something only appear when the API says they may.
 let canWrite = false
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -489,12 +490,17 @@ async function edit(f, moduleId) {
 
 // ---------- login ----------
 
+// Nothing is readable without the password, so this is the door and not just
+// the way to the editing controls: the sidebar goes with it.
 function login() {
+  side.innerHTML = ''
+  document.getElementById('side-sync').textContent = ''
   app.innerHTML = `
     <div class="login">
       <form>
         <input type="password" name="password" placeholder="Password" autofocus required>
         <button>Sign in</button>
+        <p class="muted small">The same password unlocks an agent over MCP.</p>
         <p class="err"></p>
       </form>
     </div>`
@@ -523,7 +529,6 @@ function foldable(key, title, count, body) {
 }
 
 async function settings() {
-  // Reading is open; the settings hold the token, so they need the login.
   if (!canWrite) return login()
   const [moodle, sync, mcp, limits, people, logs, stats, modules] = await Promise.all([
     api('/moodle'), api('/sync'), api('/mcp'), api('/settings'),
@@ -591,7 +596,7 @@ async function settings() {
         </form>
       </div>`)}
 
-    ${foldable('people', 'People', people.length, `
+    ${foldable('people', 'AddOns', people.length, `
       <ul class="people">${people.map((p) => `
         <li>
           <button class="link" data-person="${esc(p.username)}">${esc(p.username)}</button>
@@ -604,7 +609,8 @@ async function settings() {
         <input name="username" placeholder="Name" required>
         <button class="ghost">Add</button>
       </form>
-      <p class="muted small">One markdown document each, for what holds for that person only.</p>`)}
+      <p class="muted small">One markdown document each, for what holds for that one only.
+        Add as many AddOns as you like; the password belongs to the instance, not to them.</p>`)}
 
     ${foldable('archive', 'Archived and past courses', archived.length, `
       ${archived.length ? `<ul class="people">${archived.map((m) => `
@@ -618,7 +624,7 @@ async function settings() {
       <p class="muted small">A course Moodle has ended keeps everything it had; it is not pulled again.</p>`)}
 
     ${foldable('transfer', 'Transfer', undefined, `
-      <p class="muted small">Everything made here - prepared files, notes, people, the general
+      <p class="muted small">Everything made here - prepared files, notes, AddOns, the general
         document - as one archive. The originals stay behind: the other side pulls those from
         the same Moodle.</p>
       <div class="row">
@@ -627,7 +633,11 @@ async function settings() {
       </div>
       <p class="muted small" id="import-note"></p>`)}
 
-    ${foldable('mcp', 'MCP', undefined, `
+    ${foldable('mcp', `<span class="dot ${mcp.open ? 'ok' : ''}"></span>MCP`, undefined, `
+      <p class="small">${mcp.open
+        ? `Unlocked for agents until ${when(mcp.open_until)}`
+        : 'Locked. An agent has to call <code>unlock</code> with this password first; adding the connection alone gives nothing away.'}</p>
+      ${mcp.open ? '<div class="row"><button class="ghost" id="lock">Lock now</button></div>' : ''}
       <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="cmd">Copy</button></div>
       <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
       <div class="copy"><pre>${esc(rules)}</pre><button class="ghost" data-copy="rules">Copy</button></div>
@@ -760,7 +770,16 @@ async function settings() {
       return
     }
     note.textContent = `${out.modules} courses · ${out.added} added · ${out.updated} updated` +
-      ` · ${out.skipped} skipped · ${out.users} people`
+      ` · ${out.skipped} skipped · ${out.users} AddOns`
+  }
+
+  // Shutting the agents out again before the two hours are up.
+  const lock = document.getElementById('lock')
+  if (lock) {
+    lock.onclick = async () => {
+      await api('/mcp/lock', { method: 'POST' })
+      route()
+    }
   }
 
   const snippets = { cmd, rules, trusting, desktop }
