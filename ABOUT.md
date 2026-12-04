@@ -138,16 +138,24 @@ agent can test the connection and read its status, nothing more.
 ## Security
 
 - No user accounts and two secrets: the **token** for agents and the API, and the
-  **website password**, which opens a session that may write just as much. Reading
-  needs neither.
-- `GET` and `HEAD` under `/api` are open. Every other method needs the token as
-  `Authorization: Bearer <token>`, or the session cookie `POST /api/login` sets
-  from the website password. A credential that is present but wrong is a 401,
-  also on a read, so a frontend asks again. On MCP a request without a token gets
-  the reading tools and the token adds the writing ones.
-- **Reading is open to whoever reaches the server.** Behind a public hostname
-  that means the course material is public; put the instance behind a tunnel
-  with access control if that is not wanted.
+  **website password**, which opens a session that may write just as much.
+  Nothing works without one of them.
+- **Nothing is readable without a credential**, `GET` included: every call under
+  `/api` needs the token as `Authorization: Bearer <token>` or the session cookie
+  `POST /api/login` sets from the website password. A credential that is present
+  but wrong is a 401 as well, so a frontend asks again instead of carrying it
+  around. The website is a password prompt until it is given.
+- **Over MCP the password is asked a second time, inside the session.** The token
+  decides which tools are listed - without it the reading ones, with it the
+  writing ones too - but every one of them refuses until the session calls
+  `unlock` with the website password. An agent has to ask the user for it; it is
+  never in a file. One unlock holds for two hours, five wrong tries shut the door
+  for fifteen minutes, and the settings page shows the state and can lock it at
+  once. The unlock lives in the `settings` table, so a restart does not forget
+  it: the MCP connection is stateless and has no session to hang it on, which is
+  why it is a window on the instance rather than on one chat.
+- A connection somebody adds therefore does nothing on its own, which is the
+  point: the url and even the token are not enough to read a single file.
 - Tokens and the password are compared as SHA-256 hashes in constant time.
 - Rate limit of 120 requests per minute on `/api`, `/mcp` and `/login`.
 - File access is restricted to the file root; stored names are sanitised.
@@ -235,17 +243,20 @@ it is always there to read and to fill. Editing a file keeps its name - a new
 title changes what a reader sees, not the file - so this one cannot be renamed
 away by accident.
 
-## Users
+## AddOns
 
-A username, no password, and one markdown document each. Writing one creates it,
+An AddOn is a person this instance is shared with: a name and one markdown
+document, and as many of them as you like. They are called users in the API and
+in the MCP tools, which kept their older names. Writing one creates it,
 names are unique and matched without case (`Leon` and `leon` are the same
 person), and any name is allowed as long as it carries no slash and no control
 character - the url it sits in has to survive. Names reach the database as
 parameters, never as text in a query.
 
-What goes in there is what holds for that person and not for the others: their
+What goes in there is what holds for that one and not for the others: their
 semester, where they struggle, how they want to be helped. The general document
-below holds for everyone. Over REST `/api/users`, over MCP `list_users`,
+below holds for everyone. An AddOn has no password of its own - the one website
+password opens the instance. Over REST `/api/users`, over MCP `list_users`,
 `get_user_info`, `set_user_info` and `delete_user`.
 
 ## General information

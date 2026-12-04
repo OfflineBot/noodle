@@ -15,15 +15,15 @@ agent extracts the text of a file when it needs it, and keeps what it writes
 beside the original it came from. Only running courses are pulled; a course that
 has ended keeps the module it left behind, marked as past.
 
-Several people can share one instance: a username, no password, and one markdown
-document each for what holds only for them. The general document holds for
-everyone.
+Several people can share one instance - AddOns: a name and one markdown document
+each for what holds only for them, as many as you like. The general document
+holds for everyone.
 
 The frontend is visual feedback, nothing more. It shows what is there and is not
 needed to use any of this.
 
-Go, Fiber, SQLite. One binary, one port, reading open to anyone, writing behind a
-token. Everything else - running it, hosting it, how the areas and the sync
+Go, Fiber, SQLite. One binary, one port, nothing readable without the password.
+Everything else - running it, hosting it, how the areas and the sync
 behave - is in [ABOUT.md](ABOUT.md).
 
 ## MCP
@@ -34,14 +34,20 @@ claude mcp add --transport http noodle https://<host>/mcp \
 ```
 
 Without a token a client gets the reading tools; the token adds the writing ones.
+Either way nothing answers until the session calls `unlock` with the website
+password - adding the connection is not access, and the password comes from the
+user, not from a file. One unlock holds for two hours; the settings page shows
+the state and can close it again.
+
 Every tool says in its annotations whether it only reads or changes something,
 and the server sends its own instructions on connect, so a client is told how the
 areas and the files are meant to be used.
 
 | tool | | |
 |---|---|---|
+| `unlock` | gate | open the instance with the website password; nothing else answers first |
 | `get_general_info` | read | the one markdown document that counts for every module |
-| `list_users` | read | the people who share this instance |
+| `list_users` | read | the AddOns, the people who share this instance |
 | `get_user_info` | read | one person's markdown, for what holds only for them |
 | `list_areas` | read | the five areas a module is split into |
 | `list_modules` | read | every module, running courses first, past ones marked |
@@ -76,10 +82,9 @@ through the API, so a credential never passes through an agent's context.
 
 ## REST API
 
-All paths under `/api`. `GET` and `HEAD` are open, apart from the two marked
-**token**; everything else needs `Authorization: Bearer $DS_TOKEN` or the session
-cookie `POST /api/login` sets from the website password. Errors come back as
-`{"error": "…"}`.
+All paths under `/api`, and every one of them, reading included, needs
+`Authorization: Bearer $DS_TOKEN` or the session cookie `POST /api/login` sets
+from the website password. Errors come back as `{"error": "…"}`.
 
 | | | |
 |---|---|---|
@@ -113,7 +118,8 @@ cookie `POST /api/login` sets from the website password. Errors come back as
 | `GET` `PUT` | `/settings` | sync interval and the big file limit |
 | `GET` `PUT` `DELETE` | `/moodle` | connection status, store it, or drop it |
 | `POST` | `/moodle/check` | test the connection step by step |
-| `GET` | `/mcp` | the token and the tool names - **token** |
+| `GET` | `/mcp` | the token, the tool names and whether agents are unlocked |
+| `POST` | `/mcp/lock` | lock the agents out again now |
 | `GET` | `/stats` | how often each MCP tool was called, visitors per day - **token** |
 | `GET` | `/logs?limit=` | the stored log |
 | `GET` | `/healthz` | |

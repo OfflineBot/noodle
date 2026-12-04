@@ -90,12 +90,16 @@ func call(t *testing.T, app *fiber.App, method, path string, headers map[string]
 	return response.StatusCode, raw
 }
 
-// Reading is open to anyone; the token is only needed to change something.
-func TestReadingIsOpenAndWritingNeedsTheToken(t *testing.T) {
+// Without the password or the token nothing is readable at all - not a listing,
+// not a document. The material is private, and that is the whole point of the
+// password.
+func TestNothingIsReadableWithoutTheCredential(t *testing.T) {
 	app := testApp(t)
 
-	if status, raw := call(t, app, http.MethodGet, "/api/modules", nil, ""); status != http.StatusOK {
-		t.Fatalf("reading without a token = %d %s", status, raw)
+	for _, path := range []string{"/api/modules", "/api/general", "/api/session", "/api/search?q=x"} {
+		if status, raw := call(t, app, http.MethodGet, path, nil, ""); status != http.StatusUnauthorized {
+			t.Fatalf("reading %s without a credential = %d %s", path, status, raw)
+		}
 	}
 	if status, _ := call(t, app, http.MethodPut, "/api/general", nil, `{"markdown":"x"}`); status != http.StatusUnauthorized {
 		t.Fatalf("writing without a token = %d", status)
@@ -105,9 +109,14 @@ func TestReadingIsOpenAndWritingNeedsTheToken(t *testing.T) {
 	if status, raw := call(t, app, http.MethodPut, "/api/general", token, `{"markdown":"# Exams"}`); status != http.StatusNoContent {
 		t.Fatalf("writing with the token = %d %s", status, raw)
 	}
-	if status, raw := call(t, app, http.MethodGet, "/api/general", nil, ""); status != http.StatusOK ||
+	if status, raw := call(t, app, http.MethodGet, "/api/general", token, ""); status != http.StatusOK ||
 		!strings.Contains(string(raw), "Exams") {
 		t.Fatalf("general = %d %s", status, raw)
+	}
+	session := map[string]string{"Cookie": sessionCookie + "=" + sessionToken(hash("pw"))}
+	if status, raw := call(t, app, http.MethodGet, "/api/general", session, ""); status != http.StatusOK ||
+		!strings.Contains(string(raw), "Exams") {
+		t.Fatalf("general with the website session = %d %s", status, raw)
 	}
 }
 
@@ -180,8 +189,8 @@ func TestStaleSessionIsUnauthorized(t *testing.T) {
 // out of it.
 func TestMCPTokenNeedsFullAccess(t *testing.T) {
 	app := testApp(t)
-	if status, _ := call(t, app, http.MethodGet, "/api/mcp", nil, ""); status != http.StatusForbidden {
-		t.Fatalf("without the token = %d", status)
+	if status, _ := call(t, app, http.MethodGet, "/api/mcp", nil, ""); status != http.StatusUnauthorized {
+		t.Fatalf("without a credential = %d", status)
 	}
 	session := map[string]string{"Cookie": sessionCookie + "=" + sessionToken(hash("pw"))}
 	status, raw := call(t, app, http.MethodGet, "/api/mcp", session, "")
@@ -194,7 +203,8 @@ func TestMCPTokenNeedsFullAccess(t *testing.T) {
 	}
 }
 
-// Over MCP, reading needs no token and the token adds the writing tools.
+// Over MCP the token adds the writing tools to the list. What any of them does
+// still needs the unlock, which the mcp package tests on its own.
 func TestMCPRolesFollowTheToken(t *testing.T) {
 	app := testApp(t)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
@@ -269,8 +279,8 @@ func TestRateLimitCountsPerVisitor(t *testing.T) {
 func TestZipNeedsTheToken(t *testing.T) {
 	app := testApp(t)
 
-	if status, raw := call(t, app, http.MethodGet, "/api/modules/1/zip", nil, ""); status != http.StatusForbidden {
-		t.Fatalf("zip without the token = %d %s", status, raw)
+	if status, raw := call(t, app, http.MethodGet, "/api/modules/1/zip", nil, ""); status != http.StatusUnauthorized {
+		t.Fatalf("zip without a credential = %d %s", status, raw)
 	}
 	// With the token it gets as far as looking the module up, which here is not
 	// there - the point is that it is no longer refused for the credential.
@@ -290,8 +300,8 @@ func TestVisitsAndStats(t *testing.T) {
 	app := testApp(t)
 	token := map[string]string{"Authorization": "Bearer secret"}
 
-	if status, _ := call(t, app, http.MethodGet, "/api/stats", nil, ""); status != http.StatusForbidden {
-		t.Fatalf("stats without the token = %d", status)
+	if status, _ := call(t, app, http.MethodGet, "/api/stats", nil, ""); status != http.StatusUnauthorized {
+		t.Fatalf("stats without a credential = %d", status)
 	}
 
 	// Two visitors, one of them twice. The polling calls do not count.
