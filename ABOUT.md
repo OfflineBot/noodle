@@ -145,10 +145,18 @@ agent can test the connection and read its status, nothing more.
   `POST /api/login` sets from the website password. A credential that is present
   but wrong is a 401 as well, so a frontend asks again instead of carrying it
   around. The website is a password prompt until it is given.
-- **Over MCP nothing else is asked**: a request without a token gets the reading
-  tools, the token adds the writing ones. The password guards the website, not
-  an agent's session - an agent that holds the token works without being asked
-  for anything, which is the point of giving it one.
+- **Over MCP reading is open and writing needs the token.** The password guards
+  the website, nothing over MCP. Every tool is listed either way, because a
+  client reads that list once and could never call what is missing from it: a
+  request that carries the token writes at once, and one that does not gets
+  "writing needs the noodle token" until an agent hands it to
+  `approve_writing`, which opens writing for four hours. So a connection can be
+  passed on without the token in it - the address reads, the token writes - and
+  the token can be said in the chat instead of put in a config file.
+- That approval is a window on the server and not on one chat: the MCP
+  connection is stateless, so there is no session to hang it on. While it is
+  open, a client that only reads can write too. It is a deliberate trade for
+  not carrying the token around, and a restart closes it.
 - Tokens and the password are compared as SHA-256 hashes in constant time.
 - Rate limit of 120 requests per minute on `/api`, `/mcp` and `/login`.
 - File access is restricted to the file root; stored names are sanitised.

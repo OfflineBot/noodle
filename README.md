@@ -33,13 +33,20 @@ claude mcp add --transport http noodle https://<host>/mcp \
   --header "Authorization: Bearer $DS_TOKEN"
 ```
 
-Without a token a client gets the reading tools; the token adds the writing ones.
+Reading needs no token. Writing needs it - in the header, as above, or handed to
+`approve_writing` in the session, which opens writing for four hours. That is
+there so a connection can be shared without the token in it: whoever has the
+address reads, and whoever knows the token can say it in the chat when something
+is to be written. While an approval holds it holds for the server, not for one
+chat, and a restart closes it.
+
 Every tool says in its annotations whether it only reads or changes something,
 and the server sends its own instructions on connect, so a client is told how the
 areas and the files are meant to be used.
 
 | tool | | |
 |---|---|---|
+| `approve_writing` | gate | open writing for four hours with the token |
 | `get_general_info` | read | the one markdown document that counts for every module |
 | `list_users` | read | the AddOns, the people who share this instance |
 | `get_user_info` | read | one person's markdown, for what holds only for them |
