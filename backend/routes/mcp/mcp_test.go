@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,38 +34,7 @@ func (stubSource) Download(moodle.File) (io.ReadCloser, error) {
 // into it afterwards.
 var handlerDB *sql.DB
 
-// testHandler is a handler whose instance is already unlocked, which is what
-// every test but the ones about the lock itself is interested in.
 func testHandler(t *testing.T) http.Handler {
-	t.Helper()
-	handler := lockedHandler(t)
-	unlock(t, handler, password)
-	return handler
-}
-
-// password is what the website is opened with in these tests.
-const password = "pw"
-
-// unlock opens the instance the way an agent does: with the password, through
-// the tool.
-func unlock(t *testing.T, handler http.Handler, given string) map[string]any {
-	t.Helper()
-	_, response := post(t, handler, "read", `{"jsonrpc":"2.0","id":99,"method":"tools/call","params":
-		{"name":"unlock","arguments":{"password":"`+given+`"}}}`)
-	return response
-}
-
-// refused covers both ways a call can come back as a no: the gate answers with
-// a protocol error, a tool with an error result.
-func refused(response map[string]any) bool {
-	if response["error"] != nil {
-		return true
-	}
-	result, ok := response["result"].(map[string]any)
-	return ok && result["isError"] == true
-}
-
-func lockedHandler(t *testing.T) http.Handler {
 	t.Helper()
 	dir := t.TempDir()
 	db, err := store.Open(dir)
@@ -97,7 +65,6 @@ func lockedHandler(t *testing.T) http.Handler {
 		Moodle:          moodle.NewClient(account),
 		Version:         "test",
 		DefaultInterval: 30 * time.Minute,
-		PasswordOK:      func(given string) bool { return given == password },
 		Authorize: func(token string) Role {
 			switch token {
 			case "write":
@@ -344,10 +311,6 @@ func TestEveryToolIsMarkedReadOrWrite(t *testing.T) {
 		tool := tool.(map[string]any)
 		hints, _ := tool["annotations"].(map[string]any)
 		switch {
-		case tool["name"] == unlockTool:
-			// The one tool that is neither: it changes what the session may
-			// do, not the data.
-			marks[unlockTool] = "gate"
 		case hints["readOnlyHint"] == true:
 			marks[tool["name"].(string)] = "read"
 		case hints["destructiveHint"] == true:
@@ -371,66 +334,6 @@ func TestEveryToolIsMarkedReadOrWrite(t *testing.T) {
 	read, write := ToolNames()
 	if len(read)+len(write) != len(marks) {
 		t.Fatalf("ToolNames knows %d tools, the server lists %d", len(read)+len(write), len(marks))
-	}
-	// unlock stands with the reading tools in a permission rule: it has to run
-	// without asking, since the password came from the user to begin with.
-	if !slices.Contains(read, unlockTool) {
-		t.Fatalf("%s is not among the tools a client may run unasked: %v", unlockTool, read)
-	}
-}
-
-// Nothing answers before the unlock - not a write, not a listing - so an MCP
-// connection somebody added is no access on its own.
-func TestEverythingIsLockedUntilTheUnlock(t *testing.T) {
-	handler := lockedHandler(t)
-
-	// The tools are still listed: a client has to see unlock to be able to call
-	// it, and the description is what tells an agent to ask for the password.
-	_, response := post(t, handler, "write", listTools)
-	if names := toolNames(t, response); !names[unlockTool] {
-		t.Fatalf("unlock must be listed while locked: %v", names)
-	}
-
-	for _, call := range []string{
-		`{"name":"list_modules","arguments":{}}`,
-		`{"name":"get_general_info","arguments":{}}`,
-		`{"name":"search","arguments":{"query":"klausur"}}`,
-		`{"name":"write_markdown_file","arguments":{"module_id":1,"area":"ai","title":"x","body_md":"y"}}`,
-	} {
-		_, response := post(t, handler, "write", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":`+call+`}`)
-		if response["error"] == nil {
-			t.Fatalf("%s answered while locked: %v", call, response)
-		}
-	}
-
-	// A wrong password opens nothing.
-	if response := unlock(t, handler, "guess"); !refused(response) {
-		t.Fatalf("a wrong password unlocked: %v", response)
-	}
-	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":
-		{"name":"list_modules","arguments":{}}}`)
-	if response["error"] == nil {
-		t.Fatal("still locked after a wrong password, but a tool answered")
-	}
-
-	// The right one does, and then the same call goes through.
-	if response := unlock(t, handler, password); refused(response) {
-		t.Fatalf("unlock failed: %v", response)
-	}
-	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":
-		{"name":"list_modules","arguments":{}}}`)
-	if response["error"] != nil {
-		t.Fatalf("locked after the unlock: %v", response)
-	}
-
-	// An unlock that has run out is no unlock.
-	if err := store.SetMCPOpenUntil(handlerDB, time.Now().Add(-time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":
-		{"name":"list_modules","arguments":{}}}`)
-	if response["error"] == nil {
-		t.Fatal("an expired unlock still let a tool answer")
 	}
 }
 

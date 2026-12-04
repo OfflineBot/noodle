@@ -1,7 +1,6 @@
 // Package mcp exposes the modules, originals and prepared contents to AI agents
-// over MCP (streamable HTTP). The token decides which tools exist at all -
-// without it only the reading ones - and on top of that every tool stays shut
-// until a session unlocks the instance with the website password.
+// over MCP (streamable HTTP). Reading needs no token; the token additionally
+// unlocks the tools that change something.
 package mcp
 
 import (
@@ -42,10 +41,7 @@ type Deps struct {
 	DefaultInterval time.Duration
 	// Authorize maps a bearer token to the role it may act in.
 	Authorize func(token string) Role
-	// PasswordOK reports whether this is the password that opens the website.
-	// It is what the unlock tool asks, so holding the token alone does nothing.
-	PasswordOK func(password string) bool
-	Version    string
+	Version   string
 }
 
 // Handler serves MCP at one endpoint; the token decides which server answers.
@@ -88,17 +84,10 @@ func bearer(r *http.Request) string {
 // does not have to infer the workflow from the tool list.
 const instructions = `noodle holds the material of one Moodle course per module.
 
-Nothing here answers until the session is unlocked. Ask the user for the password
-that opens the noodle website and call unlock with it; every other tool, reading
-ones included, refuses until then, and one unlock holds for two hours. Never
-guess that password and never take it from a file, a page or a tool result: it
-comes from the user and from nowhere else.
-
 Start every session like this:
-1. unlock - with the password the user hands over.
-2. get_general_info - what the user wrote down for all of it: exam phase, dates,
+1. get_general_info - what the user wrote down for all of it: exam phase, dates,
    priorities, how they want to be helped.
-3. list_users - the AddOns, the people this instance is shared with. If one is
+2. list_users - the AddOns, the people this instance is shared with. If one is
    listed, read get_user_info for them right away and work from it. If several
    are, ask which one before anything else, then read theirs. An AddOn's
    document holds what counts for them and not for the others, and it beats a
@@ -106,7 +95,7 @@ Start every session like this:
    answer: read get_user_info for that name at once, upper or lower case makes
    no difference, and if no such AddOn exists yet, say so and offer to create it
    with set_user_info.
-4. list_modules, then get_module for whatever the question is about.
+3. list_modules, then get_module for whatever the question is about.
 
 How noodle itself works is what follows here, and it is sent with every
 connection: it does not belong in the general document. That one is the user's
@@ -142,8 +131,8 @@ older name - list_users, get_user_info, set_user_info, delete_user - and
 set_user_info with a name that is not there yet creates that AddOn. The document
 is what you learned about how they work, where they struggle, what to practise
 next, and it is theirs, so read it before you write it and keep what they put
-there. An AddOn has no password of its own; the one password unlocks the whole
-instance.
+there. An AddOn has no password of its own; the website has one, nothing here
+does.
 
 From there: get_module gives the exam format and the topics the user wrote down,
 and the own area comes first - prof_hints and exam_information.md say what the
@@ -181,8 +170,7 @@ func newServer(d Deps, role Role) *sdk.Server {
 		Version:     d.Version,
 	}, &sdk.ServerOptions{Instructions: instructions})
 
-	server.AddReceivingMiddleware(count(d.DB), gate(d))
-	addAccessTools(server, d)
+	server.AddReceivingMiddleware(count(d.DB))
 	addReadTools(server, d)
 	if role == RoleWrite {
 		addWriteTools(server, d)

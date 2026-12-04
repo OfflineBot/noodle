@@ -42,9 +42,8 @@ read and write, and nothing can be read without it: the login is the door to the
 whole thing, not only to the controls that change something. `GET /api/session`
 answers 200 while it is valid and 401 once it is not, which is the signal to show
 the login form again. `POST /api/logout` clears the cookie. `GET /api/mcp` hands
-the token, the tool names and whether agents are unlocked to a caller that may
-write, so a settings page can show a ready MCP setup and close it again with
-`POST /api/mcp/lock`.
+the token and the tool names to a caller that may write, so a settings page can
+show a ready MCP setup.
 
 Served from the same origin, the session cookie is set as well, so `<img
 src="/api/files/7/raw">` and download links work without JavaScript. From
@@ -91,8 +90,7 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 | `GET` | `/api/sync` | `{running, step, interval_minutes, next_run, last_run, error}` |
 | `POST` | `/api/sync` | starts one, answers 202 at once |
 | `POST` | `/api/sync/error/dismiss` | drops the message of the last failed run |
-| `GET` | `/api/mcp` | `{token, read_tools, write_tools, open, open_until}`, session or token only |
-| `POST` | `/api/mcp/lock` | shut the agents out again before the unlock runs out |
+| `GET` | `/api/mcp` | `{token, read_tools, write_tools}`, session or token only |
 | `GET` | `/api/settings` | `{sync_interval_minutes, max_file_mb}` |
 | `PUT` | `/api/settings` | either field |
 | `GET` | `/api/moodle` | `{configured, base_url, connected, last_error, updated_at}` |
@@ -103,9 +101,8 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 
 ## MCP, for comparison
 
-Agents use `/mcp` - without a token for reading, with the token for writing, and
-in both cases only after calling `unlock` with the website password - and have
-the same reach, minus the Moodle credentials: they can read everything, write files, modules and the general
+Agents use `/mcp` - without a token for reading, with the token for writing - and
+have the same reach, minus the Moodle credentials: they can read everything, write files, modules and the general
 document, trigger a sync, check the connection and read the log. Setting up the
 Moodle connection stays a job for the frontend.
 

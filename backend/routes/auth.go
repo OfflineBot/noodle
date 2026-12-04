@@ -21,9 +21,8 @@ func sameSecret(a, b string) bool {
 	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
 }
 
-// tokenRole tells the MCP server which role a request acts in: without a token
-// the reading tools, with it the writing ones as well. Either way nothing
-// answers until a session unlocks the instance with the website password.
+// tokenRole tells the MCP server which role a request acts in: reading is open
+// to anyone, writing needs the token.
 func tokenRole(cfg config.Config) func(string) mcp.Role {
 	return func(token string) mcp.Role {
 		switch {

@@ -233,8 +233,7 @@ func TestMCPTokenNeedsFullAccess(t *testing.T) {
 	}
 }
 
-// Over MCP the token adds the writing tools to the list. What any of them does
-// still needs the unlock, which the mcp package tests on its own.
+// Over MCP, reading needs no token and the token adds the writing tools.
 func TestMCPRolesFollowTheToken(t *testing.T) {
 	app := testApp(t)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`

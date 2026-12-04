@@ -22,8 +22,8 @@ holds for everyone.
 The frontend is visual feedback, nothing more. It shows what is there and is not
 needed to use any of this.
 
-Go, Fiber, SQLite. One binary, one port, nothing readable without the password.
-Everything else - running it, hosting it, how the areas and the sync
+Go, Fiber, SQLite. One binary, one port, the website behind a password and the
+API behind it or the token. Everything else - running it, hosting it, how the areas and the sync
 behave - is in [ABOUT.md](ABOUT.md).
 
 ## MCP
@@ -34,18 +34,12 @@ claude mcp add --transport http noodle https://<host>/mcp \
 ```
 
 Without a token a client gets the reading tools; the token adds the writing ones.
-Either way nothing answers until the session calls `unlock` with the website
-password - adding the connection is not access, and the password comes from the
-user, not from a file. One unlock holds for two hours; the settings page shows
-the state and can close it again.
-
 Every tool says in its annotations whether it only reads or changes something,
 and the server sends its own instructions on connect, so a client is told how the
 areas and the files are meant to be used.
 
 | tool | | |
 |---|---|---|
-| `unlock` | gate | open the instance with the website password; nothing else answers first |
 | `get_general_info` | read | the one markdown document that counts for every module |
 | `list_users` | read | the AddOns, the people who share this instance |
 | `get_user_info` | read | one person's markdown, for what holds only for them |
@@ -118,8 +112,7 @@ from the website password. Errors come back as `{"error": "…"}`.
 | `GET` `PUT` | `/settings` | sync interval and the big file limit |
 | `GET` `PUT` `DELETE` | `/moodle` | connection status, store it, or drop it |
 | `POST` | `/moodle/check` | test the connection step by step |
-| `GET` | `/mcp` | the token, the tool names and whether agents are unlocked |
-| `POST` | `/mcp/lock` | lock the agents out again now |
+| `GET` | `/mcp` | the token and the tool names - **token** |
 | `GET` | `/stats` | how often each MCP tool was called, visitors per day - **token** |
 | `GET` | `/logs?limit=` | the stored log |
 | `GET` | `/healthz` | |
