@@ -17,7 +17,7 @@ func TestImagesCarryNoTextUntilOCRIsAskedFor(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "altklausur.png")
 	writeBlankPNG(t, path)
 
-	if _, err := Text(path, "image/png", "altklausur.png"); !errors.Is(err, ErrUnsupported) {
+	if _, err := Text(path, "image/png", "altklausur.png", ""); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("automatic extraction of an image must be refused, got %v", err)
 	}
 }

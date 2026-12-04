@@ -157,8 +157,11 @@ extract_text: it pulls the text out, keeps it as a markdown file in the ai area
 derived from that original, and hands it to you. A picture is better looked at
 with get_file_image than read with OCR. So list_files shows what exists, search
 finds what has already been extracted or written, and extract_text opens up an
-original the first time. A file with big=true is above max_file_mb (see
-get_settings), so weigh it before extracting. A subject that has no Moodle course
+original the first time. A locked pdf says so instead of handing over text: the
+password goes to extract_text as password, and a course that locks its skript
+usually writes the word on its Moodle page, which the sync keeps as
+moodle_text.md in the original area. A file with big=true is above max_file_mb
+(see get_settings), so weigh it before extracting. A subject that has no Moodle course
 gets a module with create_module.
 
 The sync is yours to trigger too: start_sync pulls from Moodle and get_sync_status

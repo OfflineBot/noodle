@@ -164,10 +164,12 @@ func addWriteTools(server *sdk.Server, d Deps) {
 			"picture through OCR - and keep it as a markdown file in the ai area, derived " +
 			"from that original. Originals are stored as they came from Moodle and carry no " +
 			"text until this is called, so this is the way to read one. Writing it again " +
-			"refreshes that file. A recording or an archive has no text to pull.",
+			"refreshes that file. A recording or an archive has no text to pull. A pdf that " +
+			"asks for a password says so, and is read by calling this again with it.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		FileID      int    `json:"file_id"`
 		GeneratedBy string `json:"generated_by,omitempty" jsonschema:"name of the agent, stored as provenance"`
+		Password    string `json:"password,omitempty" jsonschema:"the password of an encrypted pdf; a course often notes it on its Moodle page"`
 	}) (*sdk.CallToolResult, struct {
 		FileID       int    `json:"file_id" jsonschema:"the markdown file that now holds the text"`
 		SourceFileID int    `json:"source_file_id"`
@@ -182,7 +184,7 @@ func addWriteTools(server *sdk.Server, d Deps) {
 		if generatedBy == "" {
 			generatedBy = "agent"
 		}
-		newID, text, err := d.Content.ExtractText(in.FileID, generatedBy)
+		newID, text, err := d.Content.ExtractText(in.FileID, generatedBy, in.Password)
 		if err != nil {
 			return nil, out{}, err
 		}

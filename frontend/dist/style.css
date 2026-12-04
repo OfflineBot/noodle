@@ -852,6 +852,13 @@ dialog#ask .row {
   margin-top: .9rem;
 }
 
+form.pdf-pw {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  max-width: 20rem;
+}
+
 /* ---------- login ---------- */
 
 .login {
