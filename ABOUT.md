@@ -145,17 +145,10 @@ agent can test the connection and read its status, nothing more.
   `POST /api/login` sets from the website password. A credential that is present
   but wrong is a 401 as well, so a frontend asks again instead of carrying it
   around. The website is a password prompt until it is given.
-- **Over MCP the password is asked a second time, inside the session.** The token
-  decides which tools are listed - without it the reading ones, with it the
-  writing ones too - but every one of them refuses until the session calls
-  `unlock` with the website password. An agent has to ask the user for it; it is
-  never in a file. One unlock holds for two hours, five wrong tries shut the door
-  for fifteen minutes, and the settings page shows the state and can lock it at
-  once. The unlock lives in the `settings` table, so a restart does not forget
-  it: the MCP connection is stateless and has no session to hang it on, which is
-  why it is a window on the instance rather than on one chat.
-- A connection somebody adds therefore does nothing on its own, which is the
-  point: the url and even the token are not enough to read a single file.
+- **Over MCP nothing else is asked**: a request without a token gets the reading
+  tools, the token adds the writing ones. The password guards the website, not
+  an agent's session - an agent that holds the token works without being asked
+  for anything, which is the point of giving it one.
 - Tokens and the password are compared as SHA-256 hashes in constant time.
 - Rate limit of 120 requests per minute on `/api`, `/mcp` and `/login`.
 - File access is restricted to the file root; stored names are sanitised.

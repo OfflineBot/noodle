@@ -500,7 +500,6 @@ function login() {
       <form>
         <input type="password" name="password" placeholder="Password" autofocus required>
         <button>Sign in</button>
-        <p class="muted small">The same password unlocks an agent over MCP.</p>
         <p class="err"></p>
       </form>
     </div>`
@@ -633,11 +632,7 @@ async function settings() {
       </div>
       <p class="muted small" id="import-note"></p>`)}
 
-    ${foldable('mcp', `<span class="dot ${mcp.open ? 'ok' : ''}"></span>MCP`, undefined, `
-      <p class="small">${mcp.open
-        ? `Unlocked for agents until ${when(mcp.open_until)}`
-        : 'Locked. An agent has to call <code>unlock</code> with the website password first, and stays open for two hours; adding the connection alone gives nothing away.'}</p>
-      ${mcp.open ? '<div class="row"><button class="ghost" id="lock">Lock now</button></div>' : ''}
+    ${foldable('mcp', 'MCP', undefined, `
       <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="cmd">Copy</button></div>
       <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
       <div class="copy"><pre>${esc(rules)}</pre><button class="ghost" data-copy="rules">Copy</button></div>
@@ -771,15 +766,6 @@ async function settings() {
     }
     note.textContent = `${out.modules} courses · ${out.added} added · ${out.updated} updated` +
       ` · ${out.skipped} skipped · ${out.users} AddOns`
-  }
-
-  // Shutting the agents out again before the two hours are up.
-  const lock = document.getElementById('lock')
-  if (lock) {
-    lock.onclick = async () => {
-      await api('/mcp/lock', { method: 'POST' })
-      route()
-    }
   }
 
   const snippets = { cmd, rules, trusting, desktop }

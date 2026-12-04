@@ -94,9 +94,6 @@ func Register(app *fiber.App, d Deps) {
 		Version:         d.Version,
 		DefaultInterval: d.Cfg.SyncInterval,
 		Authorize:       tokenRole(d.Cfg),
-		PasswordOK: func(password string) bool {
-			return password != "" && sameSecret(password, d.Cfg.FrontendPassword)
-		},
 	})))
 
 	serveFrontend(app, d.Cfg.FrontendDir)
