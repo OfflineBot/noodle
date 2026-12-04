@@ -233,7 +233,9 @@ func TestMCPTokenNeedsFullAccess(t *testing.T) {
 	}
 }
 
-// Over MCP, reading needs no token and the token adds the writing tools.
+// Over MCP every tool is listed either way; the token decides whether the
+// writing ones work at once or wait for approve_writing. A wrong token is
+// still no token.
 func TestMCPRolesFollowTheToken(t *testing.T) {
 	app := testApp(t)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
@@ -258,17 +260,20 @@ func TestMCPRolesFollowTheToken(t *testing.T) {
 
 	status, raw := call(t, app, http.MethodPost, "/mcp", headers(nil), body)
 	if status != http.StatusOK {
-		t.Fatalf("reading tools without a token = %d %s", status, raw)
+		t.Fatalf("tools without a token = %d %s", status, raw)
 	}
 	open := count(raw)
+	if open == 0 {
+		t.Fatal("no tools without a token")
+	}
 
 	status, raw = call(t, app, http.MethodPost, "/mcp",
 		headers(map[string]string{"Authorization": "Bearer secret"}), body)
 	if status != http.StatusOK {
 		t.Fatalf("with the token = %d %s", status, raw)
 	}
-	if full := count(raw); full <= open {
-		t.Fatalf("the token must add tools: %d with, %d without", full, open)
+	if full := count(raw); full != open {
+		t.Fatalf("the list must not depend on the token: %d with, %d without", full, open)
 	}
 
 	status, _ = call(t, app, http.MethodPost, "/mcp",

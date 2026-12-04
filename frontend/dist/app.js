@@ -538,6 +538,9 @@ async function settings() {
   // list at all and was reachable only by its address.
   const archived = modules.filter((m) => m.archived || !m.active)
   const cmd = `claude mcp add --transport http noodle ${location.origin}/mcp --header "Authorization: Bearer ${mcp.token}"`
+  // The same address without the token: enough to read everything, not enough
+  // to change anything.
+  const reading = `claude mcp add --transport http noodle ${location.origin}/mcp`
   // The desktop app reads a config file and speaks plain http through mcp-remote.
   const desktop = JSON.stringify({
     mcpServers: {
@@ -634,6 +637,10 @@ async function settings() {
 
     ${foldable('mcp', 'MCP', undefined, `
       <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="cmd">Copy</button></div>
+      <p class="muted small">To share with someone who may only read – no token, so writing stays
+        shut until an agent hands the token to <code>approve_writing</code>, which opens it for
+        four hours:</p>
+      <div class="copy"><code>${esc(reading)}</code><button class="ghost" data-copy="reading">Copy</button></div>
       <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
       <div class="copy"><pre>${esc(rules)}</pre><button class="ghost" data-copy="rules">Copy</button></div>
       <p class="muted small">Or approve writing once and for all – deleting still asks:</p>
@@ -768,7 +775,7 @@ async function settings() {
       ` · ${out.skipped} skipped · ${out.users} AddOns`
   }
 
-  const snippets = { cmd, rules, trusting, desktop }
+  const snippets = { cmd, reading, rules, trusting, desktop }
   for (const b of app.querySelectorAll('[data-copy]')) {
     b.onclick = () => copy(b, snippets[b.dataset.copy])
   }

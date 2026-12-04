@@ -101,8 +101,9 @@ Errors always come back as `{"error": "…"}` with a fitting status code.
 
 ## MCP, for comparison
 
-Agents use `/mcp` - without a token for reading, with the token for writing - and
-have the same reach, minus the Moodle credentials: they can read everything, write files, modules and the general
+Agents use `/mcp` - the address reads, the token writes, either in the header or
+handed to `approve_writing` in the session - and have the same reach, minus the
+Moodle credentials: they can read everything, write files, modules and the general
 document, trigger a sync, check the connection and read the log. Setting up the
 Moodle connection stays a job for the frontend.
 

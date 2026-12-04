@@ -36,6 +36,11 @@ var handlerDB *sql.DB
 
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
+	// The approval is one window for the whole server, so every test starts
+	// where a restart would leave it: writing closed.
+	approval.Lock()
+	approval.until = time.Time{}
+	approval.Unlock()
 	dir := t.TempDir()
 	db, err := store.Open(dir)
 	if err != nil {
@@ -127,31 +132,57 @@ func TestUnknownTokenIsRejected(t *testing.T) {
 	}
 }
 
-func TestReadTokenHasNoWriteTools(t *testing.T) {
+// Without a token the writing tools are listed - a client reads that list once
+// and could never call what is missing from it - and they refuse until the
+// token was handed to approve_writing in the session.
+func TestWithoutATokenWritingNeedsApproval(t *testing.T) {
 	handler := testHandler(t)
 
 	_, response := post(t, handler, "read", listTools)
-	readTools := toolNames(t, response)
-	if !readTools["list_modules"] || !readTools["search"] {
-		t.Fatalf("reading tools missing: %v", readTools)
-	}
-	for _, name := range []string{"write_markdown_file", "upload_file", "update_file",
-		"delete_file", "update_module_description", "create_module", "delete_module", "set_settings"} {
-		if readTools[name] {
-			t.Fatalf("read token must not see %q", name)
+	listed := toolNames(t, response)
+	for _, name := range []string{"list_modules", "search", "get_settings",
+		"write_markdown_file", "delete_file", approveTool} {
+		if !listed[name] {
+			t.Fatalf("%q is not listed without a token: %v", name, listed)
 		}
 	}
 
-	_, response = post(t, handler, "write", listTools)
-	writeTools := toolNames(t, response)
-	for _, name := range []string{"write_markdown_file", "upload_file", "update_file",
-		"delete_file", "update_module_description", "create_module", "delete_module", "set_settings"} {
-		if !writeTools[name] {
-			t.Fatalf("write token is missing %q", name)
-		}
+	write := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"write_markdown_file",
+		"arguments":{"module_id":1,"area":"ai","title":"Topics","body_md":"## Topics"}}}`
+	if _, response := post(t, handler, "read", write); response["error"] == nil {
+		t.Fatalf("writing answered without an approval: %v", response)
 	}
-	if !readTools["get_settings"] || !writeTools["get_settings"] {
-		t.Fatal("get_settings must be readable with both tokens")
+
+	// The password of the website is not what opens this; the token is.
+	approve := func(given string) map[string]any {
+		_, out := post(t, handler, "read", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":
+			{"name":"`+approveTool+`","arguments":{"token":"`+given+`"}}}`)
+		return out
+	}
+	if result := approve("pw")["result"].(map[string]any); result["isError"] != true {
+		t.Fatalf("a wrong token approved: %v", result)
+	}
+	if _, response := post(t, handler, "read", write); response["error"] == nil {
+		t.Fatal("still closed after a wrong token, but writing answered")
+	}
+
+	if result := approve("write")["result"].(map[string]any); result["isError"] == true {
+		t.Fatalf("%s failed: %v", approveTool, result)
+	}
+	if _, response := post(t, handler, "read", write); response["error"] != nil {
+		t.Fatalf("writing after the approval: %v", response)
+	}
+
+	// An approval that has run out is no approval.
+	approveFor(-time.Minute)
+	if _, response := post(t, handler, "read", write); response["error"] == nil {
+		t.Fatal("an expired approval still let a write through")
+	}
+
+	// A client that carries the token never needs any of this.
+	_, response = post(t, handler, "write", write)
+	if response["error"] != nil || response["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("writing with the token: %v", response)
 	}
 }
 
@@ -311,6 +342,10 @@ func TestEveryToolIsMarkedReadOrWrite(t *testing.T) {
 		tool := tool.(map[string]any)
 		hints, _ := tool["annotations"].(map[string]any)
 		switch {
+		case tool["name"] == approveTool:
+			// The one tool that is neither: it opens what the session may do,
+			// not the data.
+			marks[approveTool] = "gate"
 		case hints["readOnlyHint"] == true:
 			marks[tool["name"].(string)] = "read"
 		case hints["destructiveHint"] == true:
