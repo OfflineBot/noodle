@@ -40,7 +40,7 @@ func registerLogin(app *fiber.App, cfg config.Config, rateLimitLogin fiber.Handl
 	})
 
 	app.Post("/api/logout", func(c *fiber.Ctx) error {
-		c.ClearCookie(sessionCookie)
+		clearSession(c)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 }
@@ -48,15 +48,27 @@ func registerLogin(app *fiber.App, cfg config.Config, rateLimitLogin fiber.Handl
 // setSession stores the session token in a cookie as well, so a frontend served
 // from here can load images and downloads with plain tags.
 func setSession(c *fiber.Ctx, token string) {
-	c.Cookie(&fiber.Cookie{
+	c.Cookie(cookieFor(c, token, time.Now().Add(30*24*time.Hour)))
+}
+
+// clearSession sends the deletion with the same path the cookie was set with.
+// Fiber's ClearCookie sends none, and a browser then files that deletion under
+// /api, where it never meets the cookie that was set for /: signing out looked
+// done and the next reload was signed in again.
+func clearSession(c *fiber.Ctx) {
+	c.Cookie(cookieFor(c, "", time.Now().Add(-time.Hour)))
+}
+
+func cookieFor(c *fiber.Ctx, value string, expires time.Time) *fiber.Cookie {
+	return &fiber.Cookie{
 		Name:     sessionCookie,
-		Value:    token,
+		Value:    value,
 		Path:     "/",
 		HTTPOnly: true,
 		Secure:   overHTTPS(c),
 		SameSite: fiber.CookieSameSiteLaxMode,
-		Expires:  time.Now().Add(30 * 24 * time.Hour),
-	})
+		Expires:  expires,
+	}
 }
 
 // overHTTPS reports whether the request reached us over TLS, directly or through

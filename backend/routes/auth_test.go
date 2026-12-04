@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -144,6 +145,35 @@ func TestLoginTakesThePasswordAndSetsTheCookie(t *testing.T) {
 	if status, _ = call(t, app, http.MethodPut, "/api/general", session, `{"markdown":"y"}`); status != http.StatusNoContent {
 		t.Fatalf("writing with the session = %d", status)
 	}
+}
+
+// Signing out has to reach the cookie that was set for "/": a deletion without
+// a path lands under /api and leaves the session alone, so a reload was still
+// signed in.
+func TestLogoutClearsTheCookieForTheWholeSite(t *testing.T) {
+	app := testApp(t)
+
+	request := httptest.NewRequest(http.MethodPost, "/api/logout", nil)
+	request.AddCookie(&http.Cookie{Name: sessionCookie, Value: sessionToken(hash("pw"))})
+	response, err := app.Test(request, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+
+	for _, cookie := range response.Cookies() {
+		if cookie.Name != sessionCookie {
+			continue
+		}
+		if cookie.Path != "/" {
+			t.Fatalf("the deletion carries path %q, which does not reach the session", cookie.Path)
+		}
+		if cookie.Value != "" || !cookie.Expires.Before(time.Now()) {
+			t.Fatalf("cookie = %q, expires %s", cookie.Value, cookie.Expires)
+		}
+		return
+	}
+	t.Fatalf("logout sent no cookie: %v", response.Header.Values("Set-Cookie"))
 }
 
 func TestLoginRefusesAWrongPassword(t *testing.T) {
