@@ -636,7 +636,7 @@ async function settings() {
     ${foldable('mcp', `<span class="dot ${mcp.open ? 'ok' : ''}"></span>MCP`, undefined, `
       <p class="small">${mcp.open
         ? `Unlocked for agents until ${when(mcp.open_until)}`
-        : 'Locked. An agent has to call <code>unlock</code> with this password first; adding the connection alone gives nothing away.'}</p>
+        : 'Locked. An agent has to call <code>unlock</code> with the website password first, and stays open for two hours; adding the connection alone gives nothing away.'}</p>
       ${mcp.open ? '<div class="row"><button class="ghost" id="lock">Lock now</button></div>' : ''}
       <div class="copy"><code>${esc(cmd)}</code><button class="ghost" data-copy="cmd">Copy</button></div>
       <p class="muted small">Reading runs unasked, writing always asks – in <code>.claude/settings.json</code>:</p>
