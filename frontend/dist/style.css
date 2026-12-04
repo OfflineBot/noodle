@@ -1,26 +1,28 @@
-/* Catppuccin Mocha. */
+/* Mellow dark. The names are Catppuccin's, the values are Mellow's: nearly
+   neutral grey with pastel accents. Mellow has one grey step where Mocha has
+   two, so subtext0 and overlay2 share a value, and its lavender stands in for
+   both blue and sapphire - it has no blue of its own. */
 :root {
-  --base: #1e1e2e;
-  --mantle: #181825;
-  --crust: #11111b;
-  --surface0: #313244;
-  --surface1: #45475a;
-  --surface2: #585b70;
-  --overlay0: #6c7086;
-  --text: #cdd6f4;
-  --subtext1: #bac2de;
-  --subtext0: #a6adc8;
-  --overlay2: #9399b2;
-  --overlay1: #7f849c;
-  --mauve: #cba6f7;
-  --red: #f38ba8;
-  --maroon: #eba0ac;
-  --peach: #fab387;
-  --yellow: #f9e2af;
-  --green: #a6e3a1;
-  --teal: #94e2d5;
-  --sapphire: #74c7ec;
-  --blue: #89b4fa;
+  --base: #161617;
+  --mantle: #131314;
+  --crust: #0f0f10;
+  --surface0: #2a2a2d;
+  --surface1: #3e3e43;
+  --surface2: #57575f;
+  --overlay0: #757581;
+  --text: #c9c7cd;
+  --subtext1: #c1c0d4;
+  --subtext0: #9998a8;
+  --overlay2: #9998a8;
+  --mauve: #e29eca;
+  --red: #f5a191;
+  --maroon: #ea83a5;
+  --peach: #ffae9f;
+  --yellow: #e6b99d;
+  --green: #90b99f;
+  --teal: #9dc6ac;
+  --sapphire: #b9aeda;
+  --blue: #aca1cf;
 
   --radius: 10px;
   --radius-sm: 6px;

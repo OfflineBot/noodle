@@ -1,23 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="noodle">
   <defs>
     <linearGradient id="n" gradientUnits="userSpaceOnUse" x1="0" y1="5120" x2="0" y2="0">
-      <stop offset="0" stop-color="#cdd6f4"/>
-      <stop offset="0.4450" stop-color="#cdd6f4"/>
-      <stop offset="0.4450" stop-color="#f38ba8"/>
-      <stop offset="0.5375" stop-color="#f38ba8"/>
-      <stop offset="0.5375" stop-color="#fab387"/>
-      <stop offset="0.6300" stop-color="#fab387"/>
-      <stop offset="0.6300" stop-color="#f9e2af"/>
-      <stop offset="0.7225" stop-color="#f9e2af"/>
-      <stop offset="0.7225" stop-color="#a6e3a1"/>
-      <stop offset="0.8150" stop-color="#a6e3a1"/>
-      <stop offset="0.8150" stop-color="#89b4fa"/>
-      <stop offset="0.9075" stop-color="#89b4fa"/>
-      <stop offset="0.9075" stop-color="#cba6f7"/>
-      <stop offset="1.0000" stop-color="#cba6f7"/>
+      <stop offset="0" stop-color="#c9c7cd"/>
+      <stop offset="0.4450" stop-color="#c9c7cd"/>
+      <stop offset="0.4450" stop-color="#f5a191"/>
+      <stop offset="0.5375" stop-color="#f5a191"/>
+      <stop offset="0.5375" stop-color="#ffae9f"/>
+      <stop offset="0.6300" stop-color="#ffae9f"/>
+      <stop offset="0.6300" stop-color="#e6b99d"/>
+      <stop offset="0.7225" stop-color="#e6b99d"/>
+      <stop offset="0.7225" stop-color="#90b99f"/>
+      <stop offset="0.8150" stop-color="#90b99f"/>
+      <stop offset="0.8150" stop-color="#aca1cf"/>
+      <stop offset="0.9075" stop-color="#aca1cf"/>
+      <stop offset="0.9075" stop-color="#e29eca"/>
+      <stop offset="1.0000" stop-color="#e29eca"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="115" fill="#1e1e2e"/>
+  <rect width="512" height="512" rx="115" fill="#161617"/>
   <g transform="translate(81.92,81.92) scale(0.68)">
     <g transform="translate(0,512) scale(0.1,-0.1)" fill="url(#n)">
       <path d="M364 5086 c-37 -37 -43 -70 -20 -115 23 -44 52 -51 227 -51 l160 0
