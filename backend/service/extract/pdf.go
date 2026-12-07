@@ -14,8 +14,8 @@ import (
 // ErrPDFPassword marks a pdf that is locked. The message is the hint the caller
 // gets handed, so it says what to do next: the password is often written on the
 // course page, which the sync keeps as moodle_text.md.
-var ErrPDFPassword = errors.New("this pdf is password protected: call extract_text again with " +
-	"the password - a course often notes it on its Moodle page, see moodle_text.md in the " +
+var ErrPDFPassword = errors.New("this pdf is password protected: call the tool again with its " +
+	"password - a course often notes it on its Moodle page, see moodle_text.md in the " +
 	"original area")
 
 // pdfText prefers pdftotext, which keeps the words apart. The Go library drops
