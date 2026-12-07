@@ -1,7 +1,6 @@
 package extract
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -51,8 +50,7 @@ func pdftotext(path, password string) (string, error) {
 	}
 	out, err := exec.CommandContext(ctx, binary, append(args, path, "-")...).Output()
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && bytes.Contains(bytes.ToLower(exit.Stderr), []byte("password")) {
+		if locked(err) {
 			return "", ErrPDFPassword
 		}
 		return "", fmt.Errorf("pdftotext: %w", err)

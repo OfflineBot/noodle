@@ -55,7 +55,8 @@ areas and the files are meant to be used.
 | `get_module` | read | one module with its description and the count per area |
 | `list_files` | read | files by module, area and kind, each optional; without a module across every course, `big` marking the heavy ones |
 | `get_file` | read | one file with its metadata and the originals it came from |
-| `get_file_text` | read | the text of a prepared file, or of an extracted original |
+| `get_file_text` | read | the text of a prepared file, or of an extracted original, in pieces of 30000 characters |
+| `get_file_pages` | read | single pages of a pdf or slides of a deck, `"7"`, `"12-18"`, `"3,7,12-14"`, read from the original and labelled |
 | `get_file_image` | read | a picture as image content, to look at |
 | `download_file` | read | the file as it is stored, embedded, up to 10 MB |
 | `search` | read | full text search over everything that has text |

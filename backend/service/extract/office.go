@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -27,7 +28,13 @@ func officeText(path string, partPrefixes []string, extractor string) (Result, e
 			}
 		}
 	}
-	sort.Strings(names)
+	sort.Slice(names, func(i, j int) bool {
+		left, right := trailingNumber(names[i]), trailingNumber(names[j])
+		if left != right && left != 0 && right != 0 {
+			return left < right
+		}
+		return names[i] < names[j]
+	})
 
 	var out strings.Builder
 	for _, name := range names {
@@ -44,6 +51,32 @@ func officeText(path string, partPrefixes []string, extractor string) (Result, e
 		out.WriteString("\n")
 	}
 	return Result{Text: strings.TrimSpace(out.String()), Extractor: extractor}, nil
+}
+
+// trailingNumber reads the number an OOXML part name ends on, the 12 of
+// ppt/slides/slide12.xml, and 0 when it has none. Slides have to be ordered by
+// it: by name, slide10 comes before slide2.
+func trailingNumber(name string) int {
+	digits, found := strings.CutSuffix(name, ".xml")
+	if !found {
+		return 0
+	}
+	start := len(digits)
+	for start > 0 && digits[start-1] >= '0' && digits[start-1] <= '9' {
+		start--
+	}
+	number, err := strconv.Atoi(digits[start:])
+	if err != nil || number < 1 {
+		return 0
+	}
+	return number
+}
+
+func partNumber(name, prefix string) int {
+	if !strings.HasPrefix(name, prefix) {
+		return 0
+	}
+	return trailingNumber(name)
 }
 
 // stripXML keeps only the character data of an XML or HTML document.

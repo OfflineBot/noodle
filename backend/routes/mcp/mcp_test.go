@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -120,6 +121,18 @@ func toolNames(t *testing.T, response map[string]any) map[string]bool {
 	return names
 }
 
+// refusal is the text a refused tool call came back with.
+func refusal(t *testing.T, result map[string]any) string {
+	t.Helper()
+	var out strings.Builder
+	for _, c := range result["content"].([]any) {
+		if c := c.(map[string]any); c["type"] == "text" {
+			out.WriteString(c["text"].(string))
+		}
+	}
+	return out.String()
+}
+
 const listTools = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
 
 func TestUnknownTokenIsRejected(t *testing.T) {
@@ -217,6 +230,86 @@ func TestWriteMarkdownFileThroughMCP(t *testing.T) {
 	text := response["result"].(map[string]any)["structuredContent"].(map[string]any)["text"]
 	if text != "## Topics" {
 		t.Fatalf("text = %v", text)
+	}
+}
+
+// A document longer than one answer comes back in pieces: next_offset is where
+// the next one starts, and it is gone once the end is reached.
+func TestLongTextComesBackInPieces(t *testing.T) {
+	handler := testHandler(t)
+
+	var body strings.Builder
+	for i := 0; body.Len() < 2*defaultTextChars; i++ {
+		fmt.Fprintf(&body, "Zeile %d: Normalisierung, Schluesselkandidaten und Anomalien.\n", i)
+	}
+	whole := body.String()
+
+	_, response := post(t, handler, "write", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":
+		{"name":"write_markdown_file","arguments":{"module_id":1,"area":"ai","title":"Skript",
+		"body_md":`+strconv.Quote(whole)+`,"generated_by":"test"}}}`)
+	if result := response["result"].(map[string]any); result["isError"] == true {
+		t.Fatalf("write_markdown_file failed: %v", result)
+	}
+
+	read := func(offset int) map[string]any {
+		t.Helper()
+		_, response := post(t, handler, "read", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":
+			{"name":"get_file_text","arguments":{"file_id":1,"offset":`+strconv.Itoa(offset)+`}}}`)
+		return response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	}
+
+	var pieces strings.Builder
+	first := read(0)
+	if first["chars"] != float64(len([]rune(whole))) {
+		t.Fatalf("chars = %v, want %d", first["chars"], len([]rune(whole)))
+	}
+	piece := first["text"].(string)
+	if len([]rune(piece)) > defaultTextChars {
+		t.Fatalf("the first piece is %d characters long", len([]rune(piece)))
+	}
+	if !strings.HasSuffix(piece, "\n") {
+		t.Fatalf("a piece has to end on a whole line: %q", piece[len(piece)-40:])
+	}
+	pieces.WriteString(piece)
+
+	for next, ok := first["next_offset"]; ok; next, ok = first["next_offset"] {
+		first = read(int(next.(float64)))
+		pieces.WriteString(first["text"].(string))
+	}
+	if pieces.String() != whole {
+		t.Fatalf("the pieces do not add up to the document: %d of %d characters",
+			len([]rune(pieces.String())), len([]rune(whole)))
+	}
+}
+
+// An original is read page by page without being extracted first, and a file
+// that has no pages says so.
+func TestPagesNeedAPDFOrADeck(t *testing.T) {
+	handler := testHandler(t)
+
+	_, response := post(t, handler, "write", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":
+		{"name":"write_markdown_file","arguments":{"module_id":1,"area":"ai","title":"Notes",
+		"body_md":"## Topics","generated_by":"test"}}}`)
+	if result := response["result"].(map[string]any); result["isError"] == true {
+		t.Fatalf("write_markdown_file failed: %v", result)
+	}
+
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":
+		{"name":"get_file_pages","arguments":{"file_id":1,"pages":"2"}}}`)
+	result := response["result"].(map[string]any)
+	if result["isError"] != true {
+		t.Fatalf("a markdown file has no pages: %v", result)
+	}
+	if message := refusal(t, result); !strings.Contains(message, "no pages or slides") {
+		t.Fatalf("unhelpful refusal: %q", message)
+	}
+
+	// A spec that is not a page number is refused before anything is read.
+	_, response = post(t, handler, "read", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":
+		{"name":"get_file_pages","arguments":{"file_id":1,"pages":"zwei"}}}`)
+	result = response["result"].(map[string]any)
+	if result["isError"] != true || !strings.Contains(refusal(t, result), "not a page number") {
+		t.Fatalf("unexpected answer to a bad spec: %v", result)
 	}
 }
 

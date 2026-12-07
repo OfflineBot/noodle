@@ -215,38 +215,69 @@ func addReadTools(server *sdk.Server, d Deps) {
 		Name: "get_file_text",
 		Description: "Read the text of a prepared file: markdown, an uploaded text, or the " +
 			"text of an original that was extracted earlier. Originals themselves carry no " +
-			"text - use extract_text for those, or get_file_image for a picture.",
+			"text - use extract_text for those, or get_file_image for a picture. A long " +
+			"document comes back in pieces: next_offset says where the next one starts, and " +
+			"get_file_pages reads a single page or slide of the original instead.",
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
 		FileID int `json:"file_id"`
+		Offset int `json:"offset,omitempty" jsonschema:"start at this character instead of the beginning: the next_offset of the piece before"`
+		Limit  int `json:"limit,omitempty" jsonschema:"how many characters at most; 30000 by default"`
+	}) (*sdk.CallToolResult, textOutput, error) {
+		file, err := store.GetFile(d.DB, in.FileID)
+		if err != nil {
+			return nil, textOutput{}, err
+		}
+		text, err := store.GetExtraction(d.DB, in.FileID)
+		if err != nil {
+			if file.DocType == "image" {
+				return nil, textOutput{}, fmt.Errorf("%q is an image; look at it with get_file_image, "+
+					"or run extract_text to read it with OCR", file.Filename)
+			}
+			return nil, textOutput{}, fmt.Errorf("%q has no text yet; run extract_text on it first",
+				file.Filename)
+		}
+		piece, offset, next := slice(text, in.Offset, in.Limit)
+		return nil, textOutput{FileID: file.ID, Filename: file.Filename, Size: file.Size,
+			Big: file.Big, Chars: len([]rune(text)), Offset: offset, NextOffset: next,
+			Text: piece}, nil
+	})
+
+	readTool(server, &sdk.Tool{
+		Name: "get_file_pages",
+		Description: "Read single pages of a pdf or single slides of a deck, by number: " +
+			`"7", a span like "12-18", or a list like "3,7,12-14". Nothing is written and ` +
+			"nothing is extracted first, so this reads an original straight away, a file " +
+			"over the size limit as well, and it is the way through a document that is too " +
+			"long to take in at once: get_module and the ai summaries say which chapter sits " +
+			"where, then read those pages. Every page comes back under its own number, so a " +
+			"summary can say where it got something. A span that runs past the end stops at " +
+			"the last page.",
+	}, func(_ context.Context, _ *sdk.CallToolRequest, in struct {
+		FileID   int    `json:"file_id"`
+		Pages    string `json:"pages" jsonschema:"the pages or slides to read, counted from 1"`
+		Password string `json:"password,omitempty" jsonschema:"the password of an encrypted pdf; a course often notes it on its Moodle page"`
 	}) (*sdk.CallToolResult, struct {
 		FileID   int    `json:"file_id"`
 		Filename string `json:"filename"`
-		Size     int64  `json:"size"`
-		Big      bool   `json:"big,omitempty"`
+		Unit     string `json:"unit" jsonschema:"page for a pdf, slide for a deck"`
+		Total    int    `json:"total" jsonschema:"how many the document has in all"`
+		Pages    string `json:"pages" jsonschema:"what was asked for"`
 		Text     string `json:"text"`
 	}, error) {
 		type out = struct {
 			FileID   int    `json:"file_id"`
 			Filename string `json:"filename"`
-			Size     int64  `json:"size"`
-			Big      bool   `json:"big,omitempty"`
+			Unit     string `json:"unit" jsonschema:"page for a pdf, slide for a deck"`
+			Total    int    `json:"total" jsonschema:"how many the document has in all"`
+			Pages    string `json:"pages" jsonschema:"what was asked for"`
 			Text     string `json:"text"`
 		}
-		file, err := store.GetFile(d.DB, in.FileID)
+		pages, err := d.Content.Pages(in.FileID, in.Pages, in.Password)
 		if err != nil {
 			return nil, out{}, err
 		}
-		text, err := store.GetExtraction(d.DB, in.FileID)
-		if err != nil {
-			if file.DocType == "image" {
-				return nil, out{}, fmt.Errorf("%q is an image; look at it with get_file_image, "+
-					"or run extract_text to read it with OCR", file.Filename)
-			}
-			return nil, out{}, fmt.Errorf("%q has no text yet; run extract_text on it first",
-				file.Filename)
-		}
-		return nil, out{FileID: file.ID, Filename: file.Filename, Size: file.Size,
-			Big: file.Big, Text: text}, nil
+		return nil, out{FileID: pages.FileID, Filename: pages.Filename, Unit: pages.Unit,
+			Total: pages.Total, Pages: in.Pages, Text: pages.Text}, nil
 	})
 
 	readTool(server, &sdk.Tool{
@@ -368,4 +399,48 @@ func areaInfos(counts map[string]int) []areaInfo {
 		})
 	}
 	return out
+}
+
+type textOutput struct {
+	FileID   int    `json:"file_id"`
+	Filename string `json:"filename"`
+	Size     int64  `json:"size"`
+	Big      bool   `json:"big,omitempty"`
+	Chars    int    `json:"chars" jsonschema:"how long the whole text is"`
+	Offset   int    `json:"offset"`
+	// NextOffset is left out once the end is reached, which is how a client
+	// knows it has the whole text.
+	NextOffset int    `json:"next_offset,omitempty"`
+	Text       string `json:"text"`
+}
+
+// defaultTextChars is one comfortable piece of a long document: enough to work
+// with, short enough that no client refuses the answer.
+const defaultTextChars = 30000
+
+// slice cuts one piece out of a text, counting in characters and not in bytes
+// so no word is broken in half. It stops on a line end when there is one in the
+// lower half of the piece, so a piece does not break mid-sentence.
+func slice(text string, offset, limit int) (string, int, int) {
+	runes := []rune(text)
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > len(runes) {
+		offset = len(runes)
+	}
+	if limit <= 0 {
+		limit = defaultTextChars
+	}
+	end := offset + limit
+	if end >= len(runes) {
+		return string(runes[offset:]), offset, 0
+	}
+	for i := end - 1; i > offset+limit/2; i-- {
+		if runes[i] == '\n' {
+			end = i + 1
+			break
+		}
+	}
+	return string(runes[offset:end]), offset, end
 }

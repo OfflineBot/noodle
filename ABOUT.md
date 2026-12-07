@@ -197,10 +197,21 @@ as a markdown file in the `ai` area, pointing back at the original: the original
 stays untouched and the text becomes part of the structure instead of a hidden
 row. Pdf text comes from `pdftotext -layout` (poppler, in the image), because the Go
 library drops the spaces between words and a text without spaces is not
-searchable; it stays as the fallback. Pictures go through tesseract, though an
+searchable; it stays as the fallback. A pdf that asks for a password says so and
+takes one. Pictures go through tesseract, though an
 agent is better off looking at them with `get_file_image`. Everything an agent writes itself - markdown,
 uploads - is indexed right away, so search finds prepared content and whatever
 has been extracted so far.
+
+A document of two hundred pages does not fit in an agent's context, and a file
+over the size limit should not be extracted whole at all. `get_file_pages` reads
+single pages of a pdf or single slides of a deck - `"7"`, `"12-18"`,
+`"3,7,12-14"` - straight from the original with `pdftotext -f -l`, or out of the
+slide parts of the pptx container. Every page is labelled with its number, so a
+summary can say where it got something, and nothing is extracted or stored on
+the way. The counterpart for text that already exists is `get_file_text`, which
+hands a long text back in pieces of 30000 characters with `next_offset` pointing
+at the rest.
 
 ## The text on the course page
 

@@ -160,8 +160,18 @@ finds what has already been extracted or written, and extract_text opens up an
 original the first time. A locked pdf says so instead of handing over text: the
 password goes to extract_text as password, and a course that locks its skript
 usually writes the word on its Moodle page, which the sync keeps as
-moodle_text.md in the original area. A file with big=true is above max_file_mb
-(see get_settings), so weigh it before extracting. A subject that has no Moodle course
+moodle_text.md in the original area.
+
+A long document is not read in one go. get_file_pages takes page numbers - "7",
+a span like "12-18", a list like "3,7,12-14" - and reads those pages of a pdf or
+those slides of a deck out of the original: labelled with their numbers, without
+extracting anything and without writing anything. That is the way through a
+skript of two hundred pages, and the only way into a file with big=true, which is
+above max_file_mb (see get_settings) and too heavy to extract. Find the chapter
+first - in the ai summary, in exam_information.md, or on the document's own
+contents page - and then read its pages. get_file_text hands a long text back in
+pieces of 30000 characters: next_offset says where the next piece starts and is
+gone once the text is through. A subject that has no Moodle course
 gets a module with create_module.
 
 The sync is yours to trigger too: start_sync pulls from Moodle and get_sync_status

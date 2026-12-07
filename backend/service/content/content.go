@@ -230,6 +230,43 @@ func (s *Service) Delete(fileID int) error {
 	return store.DeleteFile(s.db, fileID)
 }
 
+// FilePages is the text of single pages or slides of a stored file.
+type FilePages struct {
+	FileID   int
+	Filename string
+	Unit     string
+	Total    int
+	Text     string
+}
+
+// Pages reads the given pages or slides out of a file and keeps nothing: it is
+// how a document too long to read in one piece is worked through, and the only
+// way into one that is over the size limit.
+func (s *Service) Pages(fileID int, spec, password string) (FilePages, error) {
+	ranges, err := extract.ParseRanges(spec)
+	if err != nil {
+		return FilePages{}, err
+	}
+	file, err := store.GetFile(s.db, fileID)
+	if err != nil {
+		return FilePages{}, err
+	}
+	path, err := s.files.Path(file.RelPath)
+	if err != nil {
+		return FilePages{}, err
+	}
+	pages, err := extract.Pages(path, file.Mime, file.Filename, password, ranges)
+	if err != nil {
+		return FilePages{}, fmt.Errorf("%s: %w", file.Filename, err)
+	}
+	if pages.Text == "" {
+		return FilePages{}, fmt.Errorf("%s has %d %ss, and %s is not among them",
+			file.Filename, pages.Total, pages.Unit, spec)
+	}
+	return FilePages{FileID: file.ID, Filename: file.Filename, Unit: pages.Unit,
+		Total: pages.Total, Text: pages.Text}, nil
+}
+
 // ExtractText pulls the text out of a file on request and keeps it as a
 // markdown file in the ai area, derived from that file: originals stay
 // untouched, and the text becomes part of the structure instead of a hidden
