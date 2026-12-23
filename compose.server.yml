@@ -1,0 +1,25 @@
+# Deployment stack for a NixOS server that already runs nginx and a Cloudflare
+# tunnel of its own. No cloudflared here: the server's tunnel reaches noodle
+# through nginx on 127.0.0.1:19080.
+#
+# The server provides, outside this repo:
+#   /run/secrets/noodle-env  DS_TOKEN, DS_FRONTEND_PASSWORD, optional DS_CORS_ORIGINS
+#                            (decrypted by sops-nix)
+#   /var/lib/noodle          the data directory, owned by uid/gid 10001 so the
+#                            app can write to it
+services:
+  noodle:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file: /run/secrets/noodle-env
+    volumes:
+      - /var/lib/noodle:/data
+    ports:
+      # Local access only; nginx and the server's tunnel sit in front.
+      - "127.0.0.1:19080:19080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://127.0.0.1:19080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
